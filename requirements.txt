@@ -1,0 +1,6 @@
+PySide6>=6.7
+yt-dlp[default]>=2026.12.12
+imageio-ffmpeg>=0.5
+deno>=2.5
+certifi
+packaging>=24

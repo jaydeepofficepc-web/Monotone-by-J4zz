@@ -1,0 +1,73 @@
+#!/bin/bash
+# Builds a standalone Monotone.app (and Monotone.dmg) in ./dist
+# Usage:  ./build_mac.sh
+set -euo pipefail
+cd "$(dirname "$0")"
+
+PY="${PYTHON:-python3}"
+if ! "$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)'; then
+  echo "Python 3.10+ is required (brew install python@3.13)"; exit 1
+fi
+
+echo "==> Creating build environment"
+"$PY" -m venv .venv
+source .venv/bin/activate
+python -m pip install -q --upgrade pip wheel
+python -m pip install -q -r requirements.txt pyinstaller
+
+echo "==> Rendering icon"
+python tools/make_icns.py
+
+DENO_BIN="$(python -c 'import deno; print(deno.find_deno_bin())')"
+FFMPEG_BIN="$(python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')"
+mkdir -p build/bin
+cp "$DENO_BIN" build/bin/deno
+cp "$FFMPEG_BIN" build/bin/ffmpeg
+chmod +x build/bin/deno build/bin/ffmpeg
+
+echo "==> Building Monotone.app"
+pyinstaller --noconfirm --clean --windowed \
+  --name Monotone \
+  --icon build/Monotone.icns \
+  --osx-bundle-identifier app.monotone.player \
+  --add-binary "build/bin/deno:bin" \
+  --add-binary "build/bin/ffmpeg:bin" \
+  --collect-all yt_dlp \
+  --collect-all yt_dlp_ejs \
+  --collect-data certifi \
+  --hidden-import mutagen \
+  --collect-submodules packaging \
+  --copy-metadata yt-dlp --copy-metadata yt-dlp-ejs --copy-metadata requests \
+  --copy-metadata urllib3 --copy-metadata certifi --copy-metadata charset-normalizer \
+  --copy-metadata idna --copy-metadata websockets --copy-metadata mutagen \
+  --copy-metadata brotli --copy-metadata pycryptodomex --copy-metadata packaging \
+  --copy-metadata deno --copy-metadata imageio-ffmpeg --copy-metadata PySide6 \
+  --exclude-module PySide6.QtWebEngineCore \
+  --exclude-module PySide6.QtWebEngineWidgets \
+  --exclude-module PySide6.Qt3DCore \
+  --exclude-module PySide6.QtQuick3D \
+  --exclude-module tkinter \
+  --exclude-module imageio_ffmpeg \
+  run.py
+
+# Retina + dark-mode friendly Info.plist keys
+PLIST="dist/Monotone.app/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :NSHighResolutionCapable bool true" "$PLIST" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Add :LSApplicationCategoryType string public.app-category.video" "$PLIST" 2>/dev/null || true
+VERSION="$(python -c 'import monotone; print(monotone.APP_VERSION)')"
+AUTHOR="$(python -c 'import monotone; print(monotone.APP_AUTHOR)')"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$PLIST" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $VERSION" "$PLIST" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Add :NSHumanReadableCopyright string Developed by $AUTHOR" "$PLIST" 2>/dev/null \
+  || /usr/libexec/PlistBuddy -c "Set :NSHumanReadableCopyright Developed by $AUTHOR" "$PLIST" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Add :CFBundleGetInfoString string Monotone $VERSION, developed by $AUTHOR" "$PLIST" 2>/dev/null || true
+codesign --force --deep --sign - "dist/Monotone.app" >/dev/null 2>&1 || true
+
+echo "==> Packaging Monotone.dmg"
+rm -f dist/Monotone.dmg
+hdiutil create -volname Monotone -srcfolder dist/Monotone.app -ov -format UDZO dist/Monotone.dmg >/dev/null
+
+echo
+echo "Done:"
+echo "  dist/Monotone.app   ← drag into /Applications"
+echo "  dist/Monotone.dmg"
