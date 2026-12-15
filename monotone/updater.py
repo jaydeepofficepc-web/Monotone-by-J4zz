@@ -1,7 +1,7 @@
 """Keeps every component of Monotone up to date, safely.
 
 * Python packages (yt-dlp and everything it depends on) are fetched from PyPI
-  as wheels built for this Mac, SHA-256 verified, unpacked into Application
+  as wheels built for this computer, SHA-256 verified, unpacked into Application
   Support, test-imported in a separate process, and loaded on next launch
   ahead of the bundled copies.
 * Tools (deno, ffmpeg) are taken from their PyPI wheels, verified by running
@@ -31,7 +31,7 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from .paths import ssl_context, updates_dir
+from .paths import EXE, no_window, ssl_context, updates_dir
 
 FROZEN = bool(getattr(sys, "frozen", False))
 _MANIFEST = "manifest.json"
@@ -301,7 +301,7 @@ _tag_rank = None
 
 
 def _best_wheel(files):
-    """The wheel built for this exact Mac/Python, or None."""
+    """The wheel built for this exact computer and Python, or None."""
     global _tag_rank
     from packaging.specifiers import SpecifierSet
     from packaging.tags import sys_tags
@@ -338,7 +338,7 @@ def _requires(data):
 
 
 def _pip(args, timeout=1800):
-    return subprocess.run([sys.executable, "-m", "pip", "--disable-pip-version-check", *args],
+    return subprocess.run([sys.executable, "-m", "pip", "--disable-pip-version-check", *args], **no_window(),
                           capture_output=True, text=True, timeout=timeout)
 
 
@@ -351,7 +351,7 @@ def self_command():
 def verify_python(paths, modules) -> bool:
     payload = json.dumps({"paths": list(paths), "modules": list(modules)})
     try:
-        r = subprocess.run(self_command() + ["--verify-components", payload],
+        r = subprocess.run(self_command() + ["--verify-components", payload], **no_window(),
                            capture_output=True, text=True, timeout=120)
         return r.returncode == 0 and "VERIFY-OK" in r.stdout
     except Exception:
@@ -603,14 +603,14 @@ def _stage_tool(c, ver, wheel) -> Path:
             member = next((n for n in z.namelist() if c.member(n)), None)
             if not member:
                 raise IOError("binary not found in package")
-            dest = target_dir / c.tool
+            dest = target_dir / (c.tool + EXE)
             with z.open(member) as src, open(dest, "wb") as out:
                 shutil.copyfileobj(src, out, 1024 * 1024)
         dest.chmod(dest.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
         flag = "--version" if c.tool == "deno" else "-version"
-        r = subprocess.run([str(dest), flag], capture_output=True, text=True, timeout=60)
+        r = subprocess.run([str(dest), flag], capture_output=True, text=True, timeout=60, **no_window())
         if r.returncode != 0:
-            raise IOError(f"{c.tool} didn't run on this Mac")
+            raise IOError(f"{c.tool} didn't run on this computer")
         return dest
     except Exception:
         shutil.rmtree(target_dir, ignore_errors=True)

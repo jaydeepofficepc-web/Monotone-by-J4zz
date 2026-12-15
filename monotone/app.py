@@ -1,7 +1,6 @@
 """Main window."""
 import os
 import subprocess
-import sys
 
 from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QFont, QFontMetrics, QKeySequence, QShortcut
@@ -15,7 +14,7 @@ from .library import OFFLINE_QUALITIES, Library, offline_option
 from .library_ui import AboutCard, Brand, LibraryPage, WhatsNewDialog, build_save_menu
 from .dialogs import BatchDialog, DownloadDialog
 from .downloads import ACTIVE, CANCELLED, DONE, DOWNLOADING, FAILED, PROCESSING, QUEUED, DownloadManager
-from .paths import app_support_dir
+from .paths import FILE_MANAGER, IS_MAC, IS_WIN, MOD, app_support_dir
 from .player import Player
 from .streamproxy import StreamProxy
 from .update_service import ComponentsPanel, UpdateService, spawn_new_instance
@@ -40,11 +39,17 @@ def _short(path):
 def reveal(path):
     if not path:
         return
-    if sys.platform == "darwin":
+    if IS_MAC:
         if os.path.isfile(path):
             subprocess.Popen(["open", "-R", path])
         else:
             subprocess.Popen(["open", path if os.path.isdir(path) else os.path.dirname(path)])
+    elif IS_WIN:
+        path = os.path.normpath(path)
+        if os.path.isfile(path):
+            subprocess.Popen(f'explorer /select,"{path}"')
+        else:
+            os.startfile(path if os.path.isdir(path) else os.path.dirname(path))
     else:
         QDesktopServices.openUrl(QUrl.fromLocalFile(path if os.path.isdir(path) else os.path.dirname(path)))
 
@@ -68,6 +73,21 @@ def _eta(s):
     if s >= 60:
         return f"{s // 60}m {s % 60:02d}s left"
     return f"{s}s left"
+
+
+def set_title_bar_dark(widget, dark):
+    """Windows 10/11: match the window's title bar to the app theme."""
+    if not IS_WIN:
+        return
+    try:
+        import ctypes
+        hwnd = int(widget.winId())
+        val = ctypes.c_int(1 if dark else 0)
+        for attr in (20, 19):   # DWMWA_USE_IMMERSIVE_DARK_MODE (newer, older builds)
+            if ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(val), ctypes.sizeof(val)) == 0:
+                break
+    except Exception:
+        pass
 
 
 def _forget_old_sign_in():
@@ -175,7 +195,7 @@ class DownloadRow(QFrame):
 
         self.b_cancel = self._tb("close", "Cancel download")
         self.b_retry = self._tb("retry", "Try again")
-        self.b_open = self._tb("folder", "Show in Finder")
+        self.b_open = self._tb("folder", f"Show in {FILE_MANAGER}")
         self.b_remove = self._tb("close", "Remove from list")
         for b in (self.b_retry, self.b_open, self.b_cancel, self.b_remove):
             lay.addWidget(b)
@@ -494,7 +514,7 @@ class WatchPage(QWidget):
         saved = self.win.library.get(self.entry.get("id")) if self.entry.get("id") else None
         resume = self._resume_point(saved)
         if saved and saved["offline"]:
-            # Offline copy: play the file on this Mac, no internet needed.
+            # Offline copy: play the local file, no internet needed.
             self._play_local(saved, resume)
             return
         if info:
@@ -541,7 +561,7 @@ class WatchPage(QWidget):
     def _apply_action_texts(self):
         """Icon-only buttons when the player column is narrow."""
         tips = {self.b_dl: "Download video", self.b_audio: "Download audio only",
-                self.b_thumb: "Download thumbnail", self.b_save: "Save to a folder  (⌘S)"}
+                self.b_thumb: "Download thumbnail", self.b_save: f"Save to a folder  ({MOD}S)"}
         for b, t in self._action_texts.items():
             b.setText("" if self._compact else t)
             b.setToolTip(tips[b])
@@ -860,7 +880,7 @@ class SettingsPage(QWidget):
         row("Autoplay next in playlist", self.autoplay)
 
         # library
-        section("Library", "Saved videos and folders are kept on this Mac and are there every time you open "
+        section("Library", "Saved videos and folders are kept on this computer and are there every time you open "
                            "Monotone. Offline copies are stored as normal video files in this folder.")
         lib_row = QHBoxLayout()
         self.lib_path = _label("", "Muted")
@@ -885,7 +905,7 @@ class SettingsPage(QWidget):
         self.offq.setCurrentIndex(max(0, self.offq.findData(s.offline_quality)))
         self.offq.currentIndexChanged.connect(lambda _i: s.set("offline_quality", self.offq.currentData()))
         self.offq.setMinimumWidth(200)
-        row("Offline copy quality", self.offq, "Used for “Keep offline copy”. Files play on any Mac.")
+        row("Offline copy quality", self.offq, "Used for “Keep offline copy”. Files play on any computer.")
         s.changed.connect(lambda k: self._sync_library() if k == "library_dir" else None)
         self._sync_library()
 
@@ -1006,7 +1026,7 @@ class MainWindow(QMainWindow):
         self.b_theme.setObjectName("Nav")
         self.b_theme.setIconSize(QSize(18, 18))
         self.b_theme.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.b_theme.setToolTip("Toggle dark / light  (⌘⇧L)")
+        self.b_theme.setToolTip("Toggle dark / light  (⌘⇧L)" if IS_MAC else "Toggle dark / light  (Ctrl+Shift+L)")
         self.b_theme.clicked.connect(self.toggle_theme)
         self.b_restart = QPushButton("   Apply updates")
         self.b_restart.setObjectName("Nav")
@@ -1073,6 +1093,7 @@ class MainWindow(QMainWindow):
             theme.icon("chevron", c["muted"], 12).pixmap(24, 24).save(str(chevron))
         qss = theme.stylesheet(c).replace("__CHECK__", check.as_posix()).replace("__CHEVRON__", chevron.as_posix())
         QApplication.instance().setStyleSheet(qss)
+        set_title_bar_dark(self, self.settings.theme == "dark")
         for b in self.nav_buttons:
             b.setIcon(theme.icon(b.property("icon_name"), c["text"], 18))
         dark = self.settings.theme == "dark"

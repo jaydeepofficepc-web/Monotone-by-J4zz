@@ -45,9 +45,9 @@ _tools = {}
 
 
 def _bundled(name):
-    """Binaries shipped inside the .app (Contents/Resources/bin or _MEIPASS/bin)."""
-    from .paths import resource_path
-    p = resource_path("bin", name)
+    """Binaries shipped inside the app (the .app's Resources/bin, or bin\\ next to Monotone.exe)."""
+    from .paths import EXE, resource_path
+    p = resource_path("bin", name + EXE)
     if p.is_file() and os.access(p, os.X_OK):
         return str(p)
     return None
@@ -560,7 +560,7 @@ def playback_streams(info, max_height=1080) -> dict:
     http = [f for f in fmts if str(f.get("protocol", "")).startswith("http")]
     vids = [f for f in http if f.get("vcodec") not in (None, "none") and f.get("acodec") == "none"
             and (f.get("height") or 0) <= max_height and (f.get("dynamic_range") or "SDR") == "SDR"]
-    # Hardware-friendly codecs first on macOS (H.264 > VP9 > AV1), then resolution.
+    # Hardware-friendly codecs first (H.264 > VP9 > AV1), then resolution.
     rank = {"H.264": 3, "VP9": 2, "HEVC": 2, "AV1": 1}
     vids.sort(key=lambda f: (f.get("height") or 0, rank.get(_codec_family(f.get("vcodec")), 0),
                              f.get("fps") or 0, f.get("tbr") or 0))

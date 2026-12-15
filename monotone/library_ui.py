@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (QDialog, QFrame, QHBoxLayout, QInputDialog, QLabe
 from . import APP_AUTHOR, APP_VERSION, theme
 from .changelog import CHANGELOG
 from .library import SAVED
+from .paths import FILE_MANAGER
 from .widgets import EntryDelegate, EntryModel, fmt_duration
 
 
@@ -71,7 +72,7 @@ def build_save_menu(win, entry, parent=None):
         a_off.triggered.connect(lambda: (lib.remove_offline(vid), win.toast("Offline copy removed.")))
     else:
         a_off = menu.addAction("Keep offline copy")
-        a_off.setToolTip("Saves the video in this Mac's library folder so it plays without internet.")
+        a_off.setToolTip("Saves the video in your offline library folder so it plays without internet.")
         a_off.triggered.connect(lambda: win.make_offline(entry))
     return menu
 
@@ -390,7 +391,7 @@ class LibraryPage(QWidget):
                 menu.addAction("Delete folder…", lambda: self._delete(key))
             menu.addSeparator()
             menu.addAction("New folder…", self._new_folder)
-            menu.addAction("Show offline copies in Finder", lambda: self.win.reveal(self.lib.offline_dir()))
+            menu.addAction(f"Show offline copies in {FILE_MANAGER}", lambda: self.win.reveal(self.lib.offline_dir()))
         menu.exec(self.b_more.mapToGlobal(QPoint(0, self.b_more.height() + 4)))
 
     def _lib_changed(self):
@@ -481,7 +482,7 @@ class LibraryPage(QWidget):
         menu.addMenu(sub)
         menu.addAction("Download…", lambda: self.win.open_download_dialog(e, None, "video"))
         if e.get("offline"):
-            menu.addAction("Show offline copy in Finder", lambda: self.win.reveal(e.get("local_file")))
+            menu.addAction(f"Show offline copy in {FILE_MANAGER}", lambda: self.win.reveal(e.get("local_file")))
         kind, key = self.source
         if kind == "folder":
             menu.addSeparator()

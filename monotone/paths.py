@@ -24,6 +24,24 @@ def updates_dir() -> Path:
     return d
 
 
+IS_MAC = sys.platform == "darwin"
+IS_WIN = os.name == "nt"
+EXE = ".exe" if IS_WIN else ""
+FILE_MANAGER = "Finder" if IS_MAC else ("File Explorer" if IS_WIN else "file manager")
+MOD = "⌘" if IS_MAC else "Ctrl+"          # for shortcut hints in tooltips
+
+
+def no_window() -> dict:
+    """subprocess kwargs that keep helper tools from flashing a console window
+    on Windows (the app has no console of its own)."""
+    if not IS_WIN:
+        return {}
+    import subprocess
+    si = subprocess.STARTUPINFO()
+    si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    return {"creationflags": subprocess.CREATE_NO_WINDOW, "startupinfo": si}
+
+
 def default_download_dir() -> str:
     d = Path.home() / "Downloads"
     return str(d if d.exists() else Path.home())
@@ -32,11 +50,17 @@ def default_download_dir() -> str:
 def fix_path() -> None:
     """Apps launched from Finder don't inherit the shell PATH. Add the usual
     places where Homebrew / deno / node live so ffmpeg & JS runtimes are found."""
-    extra = [
-        "/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin",
-        str(Path.home() / ".deno" / "bin"), str(Path.home() / ".bun" / "bin"),
-        "/usr/bin", "/bin",
-    ]
+    if IS_WIN:
+        local = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+        extra = [str(Path.home() / ".deno" / "bin"), str(Path.home() / ".bun" / "bin"),
+                 str(local / "Microsoft" / "WinGet" / "Links"),
+                 str(Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "nodejs")]
+    else:
+        extra = [
+            "/opt/homebrew/bin", "/usr/local/bin", "/opt/local/bin",
+            str(Path.home() / ".deno" / "bin"), str(Path.home() / ".bun" / "bin"),
+            "/usr/bin", "/bin",
+        ]
     current = os.environ.get("PATH", "").split(os.pathsep)
     for p in extra:
         if p not in current and os.path.isdir(p):

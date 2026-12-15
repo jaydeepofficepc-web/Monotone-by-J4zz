@@ -1,0 +1,103 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - name: Build
+        shell: pwsh
+        run: ./build_windows.ps1
+      - name: Self-test
+        shell: pwsh
+        run: |
+          $env:APPDATA = "$env:RUNNER_TEMP\appdata"
+          $p = Start-Process dist\Monotone\Monotone.exe -ArgumentList "--selftest","--selftest-out","$env:RUNNER_TEMP\selftest.txt" -Wait -PassThru
+          Get-Content "$env:RUNNER_TEMP\selftest.txt"
+          if ($p.ExitCode -ne 0) { throw "self-test failed ($($p.ExitCode))" }
+      - name: Smoke test (window, playback, full screen, downloads)
+        shell: pwsh
+        run: |
+          $env:APPDATA = "$env:RUNNER_TEMP\appdata"
+          $out = "$env:RUNNER_TEMP\smoke-windows"
+          $p = Start-Process dist\Monotone\Monotone.exe -ArgumentList "--smoke-test","$out","--youtube","https://www.youtube.com/watch?v=aqz-KE-bpKQ" -Wait -PassThru
+          Get-Content "$out\report.txt"
+          if ($p.ExitCode -ne 0) { throw "smoke test failed ($($p.ExitCode))" }
+      - name: Test installer (silent install + launch)
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist\Monotone-Setup-*.exe | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait
+          $exe = "$env:LOCALAPPDATA\Programs\Monotone\Monotone.exe"
+          if (-not (Test-Path $exe)) { throw "installer did not install Monotone.exe" }
+          $env:APPDATA = "$env:RUNNER_TEMP\appdata2"
+          $p = Start-Process $exe -ArgumentList "--selftest","--selftest-out","$env:RUNNER_TEMP\installed.txt" -Wait -PassThru
+          Get-Content "$env:RUNNER_TEMP\installed.txt"
+          if ($p.ExitCode -ne 0) { throw "installed app self-test failed" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-test-windows
+          path: ${{ runner.temp }}/smoke-windows/*.*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Monotone-Windows
+          path: |
+            dist/Monotone-Setup-*.exe
+            dist/Monotone-*-Windows.zip
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/Monotone-Setup-*.exe
+            dist/Monotone-*-Windows.zip
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build
+        run: PYTHON=python ./build_mac.sh
+      - name: Self-test
+        run: dist/Monotone.app/Contents/MacOS/Monotone --selftest
+      - name: Smoke test (window, playback, full screen, downloads)
+        run: |
+          OUT="$RUNNER_TEMP/smoke-macos"
+          dist/Monotone.app/Contents/MacOS/Monotone --smoke-test "$OUT" --youtube https://www.youtube.com/watch?v=aqz-KE-bpKQ || { cat "$OUT/report.txt"; exit 1; }
+          cat "$OUT/report.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: smoke-test-macos
+          path: ${{ runner.temp }}/smoke-macos/*.*
+      - name: Rename dmg
+        run: mv dist/Monotone.dmg "dist/Monotone-$(python -c 'import monotone; print(monotone.APP_VERSION)')-macOS.dmg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Monotone-macOS
+          path: dist/Monotone-*-macOS.dmg
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/Monotone-*-macOS.dmg

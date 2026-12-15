@@ -1,9 +1,9 @@
 <p align="center"><img src="docs/logo.png" width="160" alt="Monotone logo"></p>
 
 <h1 align="center">Monotone</h1>
-<p align="center"><b>Developed by J4zz</b> · Version 1.1.1</p>
+<p align="center"><b>Developed by J4zz</b> · Version 1.2.0</p>
 
-A minimal, black & white macOS app for watching, saving and downloading YouTube videos, built with Python, Qt (PySide6) and **yt-dlp**.
+A minimal, black & white app for **macOS and Windows** for watching, saving and downloading YouTube videos, built with Python, Qt (PySide6) and **yt-dlp**.
 
 The logo is one circle, half white and half black, with a play button that flips colour where the halves meet: *one tone, two sides*.
 
@@ -19,12 +19,14 @@ The logo is one circle, half white and half black, with a play button that flips
 
 ## What's new
 
+**1.2.0:** Monotone now runs on **Windows** too, with an installer and a portable zip. Both the Windows and Mac versions are built and tested automatically on every update.
+
 **1.1.1:** YouTube sign-in has been removed. It needed Full Disk Access or Keychain permission and was often stopped by YouTube's captcha, and the app works better without it. Nothing else changed; your folders and offline copies stay as they are.
 
 **1.1.0:**
 
 - **Library with your own folders:** save any video, create, name, rename and delete folders. Everything is still there every time you open the app.
-- **Offline copies:** keep saved videos on your Mac and watch them without internet.
+- **Offline copies:** keep saved videos on your computer and watch them without internet.
 - **Resume:** saved videos continue where you stopped.
 - **Full-screen controls:** seek bar, time and duration, play / pause, previous / next, ±10 s, volume and an exit button. They fade away while you watch.
 - **New logo**, plus a version number and a *What's new* note after every update (Settings → About).
@@ -43,15 +45,15 @@ The logo is one circle, half white and half black, with a play button that flips
 - **Download location:** the **"Ask for every download"** tick box sits above the default folder (Downloads page and Settings).
   - Ticked: a folder picker opens for every download.
   - Unticked: everything goes to the default folder you set.
-- **Dark / light mode** toggle (bottom of the sidebar, or ⌘⇧L) with a smooth cross-fade.
+- **Dark / light mode** toggle (bottom of the sidebar, or ⌘⇧L / Ctrl+Shift+L) with a smooth cross-fade.
 - Drag a link onto the window to open it.
 
 ## Library and saved videos
 
-- Press **Save** under the player (or ⌘S) and tick one or more folders, or choose **New folder…** to make one and name it. Right-click any video in a list for the same menu.
+- Press **Save** under the player (or ⌘S / Ctrl+S) and tick one or more folders, or choose **New folder…** to make one and name it. Right-click any video in a list for the same menu.
 - In the **Library** page, **+** creates a folder. Right-click a folder (or use **⋯**) to rename or delete it, and double-click a folder to rename it. **Saved** is the built-in default folder.
 - **Play all** plays a folder in order. Filter, select several videos, then **Keep offline**, **Remove** or **Download**.
-- **Keep offline copy** stores the video as a normal MP4 in `~/Movies/Monotone Library` (you can change the folder and quality in Settings → Library). Offline videos show an *Offline* mark and play without internet. If the file goes missing, Monotone streams the video instead.
+- **Keep offline copy** stores the video as a normal MP4 in `~/Movies/Monotone Library` (Windows: `Videos\Monotone Library`) (you can change the folder and quality in Settings → Library). Offline videos show an *Offline* mark and play without internet. If the file goes missing, Monotone streams the video instead.
 - Where it's stored: folders and saved videos live in a small database at `~/Library/Application Support/Monotone/library.db`, with thumbnails cached next to it, so the Library loads instantly and works offline.
 
 ## Automatic updates for every component
@@ -66,7 +68,7 @@ Settings → **Components** lists everything Monotone needs, with installed vers
 | requests, urllib3, certifi, charset-normalizer, idna, websockets, mutagen, brotli, pycryptodomex, packaging | Everything yt-dlp and the updater depend on | automatic |
 | Deno | JavaScript runtime YouTube requires | automatic |
 | ffmpeg | Merging video + audio, audio conversion | automatic (Homebrew's copy is preferred if you have one) |
-| Qt (PySide6) | The interface itself | automatic when run from source; in the built app it comes with the app, so re-run `./build_mac.sh` to update it |
+| Qt (PySide6) | The interface itself | automatic when run from source; in the built app it comes with the app, so re-run the build script to update it |
 
 **Automatic:** it checks at launch and then every 6 hours (you can change this to every hour, every day, or launch only). New versions install in the background, and a **"Apply updates"** button appears in the sidebar. Click it to restart into the new versions. If you untick *Install updates automatically*, you'll just be told when updates are available.
 
@@ -74,7 +76,7 @@ Settings → **Components** lists everything Monotone needs, with installed vers
 
 **Safety:**
 1. Updates come from PyPI and must match its SHA-256 checksum.
-2. It picks the newest version that has a build for *your* Mac and Python.
+2. It picks the newest version that has a build for *your* computer and Python.
 3. Versions are resolved against each package's own requirements. For example, yt-dlp pins yt-dlp-ejs, so they're never mismatched.
 4. New packages are test-started in a separate process before they're accepted. New tools must run successfully first.
 5. **Boot guard:** if a launch with new components fails to start, the next launch automatically goes back to the last working set. It also skips that version and takes the next-newest one instead.
@@ -92,6 +94,28 @@ Settings → **Components** lists everything Monotone needs, with installed vers
 | **Plain-English errors** | e.g. "This video is private." instead of a stack trace. |
 
 No tool can promise zero errors: private, members-only or removed videos can't be downloaded by anyone. Monotone retries everything that *can* be fixed by retrying.
+
+## Download (ready-made)
+
+Every change is built and tested automatically on real Windows and macOS machines. Download from the repository's **Releases** page, or from the latest run under **Actions → Build → Artifacts**:
+
+- **Windows:** `Monotone-Setup-<version>.exe` (installer) or `Monotone-<version>-Windows.zip` (portable, unzip and run `Monotone.exe`).
+- **macOS:** `Monotone-<version>-macOS.dmg`.
+
+> **Windows SmartScreen** may say "Windows protected your PC" because the app isn't signed with a paid certificate. Click **More info → Run anyway** (only needed once).
+
+## Install on Windows (build it yourself)
+
+1. Install **Python 3.10+** from python.org, and tick **"Add python.exe to PATH"** in the installer.
+2. Optional, for the installer: install **Inno Setup 6** (jrsoftware.org). Without it you still get the app folder and portable zip.
+3. Double-click **`build_windows.bat`**. The first build takes a few minutes.
+
+This creates:
+- `dist\Monotone\Monotone.exe`, the app itself
+- `dist\Monotone-<version>-Windows.zip`, a portable copy
+- `dist\Monotone-Setup-<version>.exe`, the installer (if Inno Setup is installed): installs for your user only (no admin needed), adds Start menu and optional desktop shortcuts, and appears in **Settings → Apps** for uninstalling.
+
+To run from source instead, double-click **`run_from_source.bat`**.
 
 ## Install on your Mac
 
@@ -120,6 +144,9 @@ python run.py
 
 ## Keyboard shortcuts
 
+On Windows, use Ctrl wherever the Mac uses ⌘.
+
+
 | Key | Action |
 |---|---|
 | Space / K | Play / pause |
@@ -129,21 +156,21 @@ python run.py
 | ↑ / ↓ (full screen) | Volume |
 | N / P (full screen) | Next / previous video |
 | M | Mute |
-| ⌘S | Save the current video to a folder |
-| ⌘L | Focus the search bar |
-| ⌘1 / ⌘2 / ⌘3 / ⌘4 | Watch / Library / Downloads / Settings |
-| ⌘⇧L | Toggle dark / light |
+| ⌘S / Ctrl+S | Save the current video to a folder |
+| ⌘L / Ctrl+L | Focus the search bar |
+| ⌘1–⌘4 / Ctrl+1–Ctrl+4 | Watch / Library / Downloads / Settings |
+| ⌘⇧L / Ctrl+Shift+L | Toggle dark / light |
 
 ## Troubleshooting
 
 - **"Confirm you're not a bot" / age-restricted:** these videos need a YouTube account, which Monotone doesn't use. Most other videos play and download normally; if a "not a bot" message keeps appearing, wait a while or switch networks.
 - **Something stopped working after a YouTube change:** Settings → Components → *Check for updates* → *Update all* → *Restart to apply*.
-- **Health check:** `dist/Monotone.app/Contents/MacOS/Monotone --selftest` prints the yt-dlp version, ffmpeg and the JavaScript runtime it found.
-- Settings, the Library database and downloaded component updates live in `~/Library/Application Support/Monotone/`.
+- **Health check:** `dist/Monotone.app/Contents/MacOS/Monotone --selftest` (Mac) or `Monotone.exe --selftest --selftest-out check.txt` (Windows) prints the yt-dlp version, ffmpeg and the JavaScript runtime it found.
+- Settings, the Library database and downloaded component updates live in `~/Library/Application Support/Monotone/` on Mac and `%APPDATA%\Monotone\` on Windows. Offline copies are in `Movies/Monotone Library` (Mac) or `Videos\Monotone Library` (Windows).
 
 ## Versions and updates
 
-The version is shown at the bottom of the sidebar and in **Settings → About**, with a **What's new** list. After an update, Monotone shows what changed the first time it opens. Its download engine and components update themselves automatically (see above). A new version of the app itself, like 1.1.1, is installed by re-running `./build_mac.sh` with the new files.
+The version is shown at the bottom of the sidebar and in **Settings → About**, with a **What's new** list. After an update, Monotone shows what changed the first time it opens. Its download engine and components update themselves automatically (see above). A new version of the app itself, like 1.2.0, is installed by downloading the new installer / dmg, or re-running the build script with the new files.
 
 ## Project layout
 
@@ -164,6 +191,8 @@ monotone/
   theme.py             monochrome design system + vector icons
   widgets.py           list delegate, thumbnails, toasts, async jobs
 build_mac.sh           builds Monotone.app + .dmg with PyInstaller
+build_windows.bat/ps1  builds Monotone.exe, portable zip + installer (installer/Monotone.iss)
+.github/workflows/     builds and tests both platforms on every push
 ```
 
 Please only download content you have the right to download, and respect YouTube's Terms of Service and creators' rights.
