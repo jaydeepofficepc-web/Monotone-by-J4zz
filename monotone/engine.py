@@ -106,8 +106,7 @@ def engine_status():
 
 # ---------------------------------------------------------------- options
 class YDL(yt_dlp.YoutubeDL):
-    """YoutubeDL that never writes cookies back: the browser stays the one
-    source of truth for the sign-in."""
+    """YoutubeDL that never writes a cookie file."""
 
     def save_cookies(self):
         pass
@@ -138,16 +137,6 @@ def base_opts(settings=None, clients=None):
     ff = ffmpeg_path()
     if ff:
         o["ffmpeg_location"] = ff
-    if settings is not None and settings.cookies_browser:
-        # Signed in through the browser: use the private, regularly refreshed
-        # snapshot (fast, no Keychain prompt per request). Fall back to reading
-        # the browser directly if the snapshot can't be made.
-        from . import account
-        path = account.cookie_path_if_signed_in(settings.cookies_browser)
-        if path:
-            o["cookiefile"] = path
-        else:
-            o["cookiesfrombrowser"] = (settings.cookies_browser,)
     if clients:
         o["extractor_args"] = {"youtube": {"player_client": clients}}
     return o

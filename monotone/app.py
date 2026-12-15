@@ -10,9 +10,9 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox,
                                QMenu, QMessageBox, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QSpinBox,
                                QSplitter, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
-from . import APP_AUTHOR, APP_NAME, APP_VERSION, account, engine, theme, updater
+from . import APP_AUTHOR, APP_NAME, APP_VERSION, engine, theme, updater
 from .library import OFFLINE_QUALITIES, Library, offline_option
-from .library_ui import AboutCard, AccountChip, Brand, LibraryPage, SignInDialog, WhatsNewDialog, build_save_menu
+from .library_ui import AboutCard, Brand, LibraryPage, WhatsNewDialog, build_save_menu
 from .dialogs import BatchDialog, DownloadDialog
 from .downloads import ACTIVE, CANCELLED, DONE, DOWNLOADING, FAILED, PROCESSING, QUEUED, DownloadManager
 from .paths import app_support_dir
@@ -68,6 +68,15 @@ def _eta(s):
     if s >= 60:
         return f"{s // 60}m {s % 60:02d}s left"
     return f"{s}s left"
+
+
+def _forget_old_sign_in():
+    """Sign-in was removed in 1.1.1: delete the private session copy an older
+    version may have left, and stop using the browser's cookies."""
+    try:
+        (app_support_dir() / "youtube-session.txt").unlink(missing_ok=True)
+    except OSError:
+        pass
 
 
 # ====================================================================== location
@@ -850,20 +859,6 @@ class SettingsPage(QWidget):
         self.autoplay.toggled.connect(lambda v: s.set("autoplay_next", v))
         row("Autoplay next in playlist", self.autoplay)
 
-        # account
-        section("YouTube account",
-                "Sign in through your browser to see your playlists, liked videos and Watch later, and to "
-                "play age-restricted videos. It also helps when YouTube asks to “confirm you’re not a bot”.")
-        acc = QHBoxLayout()
-        self.acc_status = _label("", wrap=True)
-        acc.addWidget(self.acc_status, 1)
-        self.b_account = QPushButton("Sign in…")
-        self.b_account.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.b_account.clicked.connect(win.open_account)
-        acc.addWidget(self.b_account)
-        lay.addLayout(acc)
-        lay.addSpacing(10)
-
         # library
         section("Library", "Saved videos and folders are kept on this Mac and are there every time you open "
                            "Monotone. Offline copies are stored as normal video files in this folder.")
@@ -919,20 +914,6 @@ class SettingsPage(QWidget):
             self.win.library.relink_offline()
             self.win.library.changed.emit()
 
-    def refresh_account(self):
-        w = self.win
-        if w.is_signed_in():
-            nm = w.account_info.get("name") or w.settings.account_name or "your account"
-            br = account.LABELS.get(w.settings.cookies_browser, w.settings.cookies_browser)
-            self.acc_status.setText(f"Signed in as {nm} through {br}.")
-            self.b_account.setText("Manage…")
-        elif w.settings.cookies_browser:
-            self.acc_status.setText("Your browser sign-in couldn't be read. Click Reconnect to fix it.")
-            self.b_account.setText("Reconnect…")
-        else:
-            self.acc_status.setText("Not signed in.")
-            self.b_account.setText("Sign in…")
-
     def refresh_engine(self):
         st = engine.engine_status()
         parts = [f"Running yt-dlp {st['yt_dlp']}",
@@ -958,8 +939,7 @@ class MainWindow(QMainWindow):
         self.manager = DownloadManager(settings)
         self.updates = UpdateService(settings)
         self.library = Library(settings)
-        self.account_info = {"ok": bool(settings.cookies_browser), "name": settings.account_name}
-        self.account_checking = bool(settings.cookies_browser)
+        _forget_old_sign_in()
         self.setWindowTitle(APP_NAME)
         self.setWindowIcon(theme.app_icon())
         self.resize(1360, 860)
@@ -1035,16 +1015,13 @@ class MainWindow(QMainWindow):
         self.b_restart.setToolTip("New component versions are ready. Click to restart Monotone and use them.")
         self.b_restart.clicked.connect(self.restart)
         self.b_restart.hide()
-        self.account_chip = AccountChip(self)
         sl.addWidget(self.b_restart)
         sl.addWidget(self.b_theme)
         div = QFrame()
         div.setObjectName("Divider")
         sl.addSpacing(6)
         sl.addWidget(div)
-        sl.addSpacing(6)
-        sl.addWidget(self.account_chip)
-        sl.addSpacing(8)
+        sl.addSpacing(10)
         self.credit = _label(f"v{APP_VERSION}  ·  Developed by {APP_AUTHOR}", "Faint", theme.base_font(10))
         self.credit.setContentsMargins(12, 0, 0, 0)
         self.credit.setToolTip(f"{APP_NAME} {APP_VERSION}, developed by {APP_AUTHOR}. "
@@ -1063,11 +1040,6 @@ class MainWindow(QMainWindow):
         self.library.video_changed.connect(self.library_page.video_changed)
         self.library.video_changed.connect(lambda _v: self.watch._update_save_button())
         self.apply_theme(animate=False)
-        self.refresh_account_ui()
-        # Stay signed in: re-read the browser sign-in regularly.
-        self._account_timer = QTimer(self, interval=account.REFRESH_SECONDS * 1000,
-                                     timeout=lambda: self.check_account(refresh=True))
-        self._account_timer.start()
 
         self.updates.restart_needed.connect(self.b_restart.setVisible)
         self.updates.finished.connect(self._updates_finished)
@@ -1110,7 +1082,6 @@ class MainWindow(QMainWindow):
         self.watch.apply_theme(c)
         self.library_page.apply_theme(c)
         self.brand.apply_theme(c)
-        self.account_chip.refresh()
         self.downloads.apply_theme(c)
         self.settings_page.apply_theme(c, self.settings.theme)
         if overlay:
@@ -1214,67 +1185,6 @@ class MainWindow(QMainWindow):
         if not quiet:
             self.toast("Saving an offline copy  ·  progress is in Downloads", 3000)
 
-    # -------------------------------------------------------------- account
-    def is_signed_in(self):
-        return bool(self.settings.cookies_browser and self.account_info.get("ok"))
-
-    def open_account(self):
-        SignInDialog(self).exec()
-
-    def signed_in(self, browser, info):
-        self.settings.set("cookies_browser", browser)
-        if info.get("name"):
-            self.settings.set("account_name", info["name"])
-        self.account_info = dict(info, ok=True)
-        self.account_checking = False
-        engine.clear_cache()
-        self.refresh_account_ui()
-        self.toast(f"Signed in{(' as ' + info['name']) if info.get('name') else ''}. "
-                   "Your playlists are in the Library.")
-
-    def sign_out(self):
-        self.settings.set("cookies_browser", "")
-        self.settings.set("account_name", "")
-        account.forget()
-        engine.clear_cache()
-        self.account_info = {"ok": False}
-        self.account_checking = False
-        self.refresh_account_ui()
-        self.toast("Signed out. Your Library folders are still here.")
-
-    def check_account(self, refresh=False):
-        browser = self.settings.cookies_browser
-        if not browser:
-            return
-        if refresh:
-            account.mark_stale()     # re-read in the background check below
-        self.account_checking = True
-        self.account_chip.refresh()
-
-        def done(info):
-            self.account_checking = False
-            if self.settings.cookies_browser != browser:
-                return
-            self.account_info = dict(info, ok=True)
-            if info.get("name"):
-                self.settings.set("account_name", info["name"])
-            self.refresh_account_ui()
-
-        def failed(e):
-            self.account_checking = False
-            if self.settings.cookies_browser != browser:
-                return
-            if isinstance(e, account.SignInError):
-                self.account_info = {"ok": False}
-            # network errors: keep the last known state
-            self.refresh_account_ui()
-        run_async(account.status, browser, self.settings, on_done=done, on_error=failed)
-
-    def refresh_account_ui(self):
-        self.account_chip.refresh()
-        self.settings_page.refresh_account()
-        self.library_page.signed_in_changed()
-
     def choose_dir(self):
         if self.settings.ask_every_download:
             d = QFileDialog.getExistingDirectory(self, "Save to…", self.settings.download_dir)
@@ -1328,7 +1238,6 @@ class MainWindow(QMainWindow):
                 self.b_restart.setVisible(updater.restart_pending())
                 QTimer.singleShot(1500, lambda: self.updates.check(manual=False))
         QTimer.singleShot(1000, started)
-        QTimer.singleShot(300, self.check_account)
         run_async(self.library.relink_offline, on_done=lambda _r: self.library.changed.emit())
         if self.settings.last_seen_version != APP_VERSION:
             first = not self.settings.last_seen_version

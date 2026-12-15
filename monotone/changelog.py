@@ -1,6 +1,13 @@
 """Release notes shown in “What's new” and Settings → About."""
 
 CHANGELOG = [
+    ("1.1.1", "December 2026", [
+        "Removed YouTube sign-in. It needed Full Disk Access or Keychain permission and was often "
+        "stopped by YouTube's captcha, and everything works better without it.",
+        "If you signed in with 1.1.0, Monotone deletes the saved sign-in copy and no longer reads "
+        "your browser.",
+        "Your Library folders, saved videos and offline copies are unchanged.",
+    ]),
     ("1.1.0", "December 2026", [
         "Sign in with YouTube through your browser: your liked videos, Watch later, history, "
         "subscriptions and your playlists are now in the Library.",

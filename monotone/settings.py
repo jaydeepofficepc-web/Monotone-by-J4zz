@@ -15,13 +15,11 @@ class _Data:
     playback_quality: str = "1080"       # max height for playback, or "auto"
     autoplay_next: bool = True
     embed_metadata: bool = True
-    cookies_browser: str = ""            # "", "safari", "chrome", "firefox", ...
     auto_update_engine: bool = True      # install component updates automatically
     update_interval_hours: int = 6       # 0 = only at launch
     volume: int = 80
     library_dir: str = ""                # where offline copies of saved videos go
     offline_quality: str = "1080"        # "720" | "1080" | "best"
-    account_name: str = ""               # last known YouTube account name (display only)
     last_seen_version: str = ""          # for the "What's new" note after updates
 
 

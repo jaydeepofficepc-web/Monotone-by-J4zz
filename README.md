@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/logo.png" width="160" alt="Monotone logo"></p>
 
 <h1 align="center">Monotone</h1>
-<p align="center"><b>Developed by J4zz</b> · Version 1.1.0</p>
+<p align="center"><b>Developed by J4zz</b> · Version 1.1.1</p>
 
 A minimal, black & white macOS app for watching, saving and downloading YouTube videos, built with Python, Qt (PySide6) and **yt-dlp**.
 
@@ -9,17 +9,20 @@ The logo is one circle, half white and half black, with a play button that flips
 
 ![Watch — dark](docs/watch-dark.png)
 
-| Library | Your YouTube | Full screen |
-|---|---|---|
-| ![](docs/library.png) | ![](docs/library-youtube.png) | ![](docs/fullscreen.png) |
+| Library | Full screen |
+|---|---|
+| ![](docs/library.png) | ![](docs/fullscreen.png) |
 
 | Light mode | Downloads | Quality picker |
 |---|---|---|
 | ![](docs/watch-light.png) | ![](docs/downloads.png) | ![](docs/download-dialog.png) |
 
-## What's new in 1.1.0
+## What's new
 
-- **Sign in with YouTube** through your browser. Your liked videos, Watch later, history, subscriptions and playlists appear in the Library.
+**1.1.1:** YouTube sign-in has been removed. It needed Full Disk Access or Keychain permission and was often stopped by YouTube's captcha, and the app works better without it. Nothing else changed; your folders and offline copies stay as they are.
+
+**1.1.0:**
+
 - **Library with your own folders:** save any video, create, name, rename and delete folders. Everything is still there every time you open the app.
 - **Offline copies:** keep saved videos on your Mac and watch them without internet.
 - **Resume:** saved videos continue where you stopped.
@@ -50,23 +53,6 @@ The logo is one circle, half white and half black, with a play button that flips
 - **Play all** plays a folder in order. Filter, select several videos, then **Keep offline**, **Remove** or **Download**.
 - **Keep offline copy** stores the video as a normal MP4 in `~/Movies/Monotone Library` (you can change the folder and quality in Settings → Library). Offline videos show an *Offline* mark and play without internet. If the file goes missing, Monotone streams the video instead.
 - Where it's stored: folders and saved videos live in a small database at `~/Library/Application Support/Monotone/library.db`, with thumbnails cached next to it, so the Library loads instantly and works offline.
-
-## YouTube sign-in
-
-![Sign in](docs/sign-in.png)
-
-Monotone never asks for your password. It uses the YouTube sign-in that's already in your browser:
-
-1. Click **Sign in** at the bottom of the sidebar.
-2. Pick your browser (Chrome, Safari, Firefox, Brave, Edge, Arc/Chromium, Opera, Vivaldi). **Open YouTube sign-in in this browser** opens it if you aren't signed in yet.
-3. Click **Connect**.
-
-Monotone copies **only YouTube/Google cookies** into a private file (readable only by you) and re-reads them every 30 minutes and at every launch. You stay signed in as long as your browser is, and signing out in the browser signs you out here too. It never changes anything in your browser. **Sign out** deletes the private copy.
-
-- **Chrome, Brave, Edge, Opera, Vivaldi:** macOS asks once whether Monotone may use the browser's "Safe Storage" key. Choose **Always Allow**.
-- **Safari:** turn on Monotone in System Settings → Privacy & Security → **Full Disk Access**.
-
-Signed in, the Library shows **Liked videos, Watch later, History, Subscriptions** and **Your playlists**. Age-restricted videos play, and "confirm you're not a bot" checks are much rarer.
 
 ## Automatic updates for every component
 
@@ -103,7 +89,6 @@ Settings → **Components** lists everything Monotone needs, with installed vers
 | **Format fallbacks** | If an exact quality disappears, it falls back to the closest lower quality instead of failing. |
 | **Retries with back-off** | 15 network retries per file and fragment, and it resumes interrupted downloads. |
 | **Bundled tools** | ffmpeg and deno ship inside the app. |
-| **Browser sign-in** | Signed in, "confirm you're not a bot" and age-restricted videos just work. |
 | **Plain-English errors** | e.g. "This video is private." instead of a stack trace. |
 
 No tool can promise zero errors: private, members-only or removed videos can't be downloaded by anyone. Monotone retries everything that *can* be fixed by retrying.
@@ -151,15 +136,14 @@ python run.py
 
 ## Troubleshooting
 
-- **"Confirm you're not a bot" / age-restricted:** sign in (sidebar → **Sign in**).
-- **Sidebar says "Not signed in · Fix":** the browser's sign-in couldn't be read. Make sure you're still signed in to YouTube in that browser, then click it and **Connect** again. For Safari, check Full Disk Access.
+- **"Confirm you're not a bot" / age-restricted:** these videos need a YouTube account, which Monotone doesn't use. Most other videos play and download normally; if a "not a bot" message keeps appearing, wait a while or switch networks.
 - **Something stopped working after a YouTube change:** Settings → Components → *Check for updates* → *Update all* → *Restart to apply*.
 - **Health check:** `dist/Monotone.app/Contents/MacOS/Monotone --selftest` prints the yt-dlp version, ffmpeg and the JavaScript runtime it found.
 - Settings, the Library database and downloaded component updates live in `~/Library/Application Support/Monotone/`.
 
 ## Versions and updates
 
-The version is shown at the bottom of the sidebar and in **Settings → About**, with a **What's new** list. After an update, Monotone shows what changed the first time it opens. Its download engine and components update themselves automatically (see above). A new version of the app itself, like 1.1.0, is installed by re-running `./build_mac.sh` with the new files.
+The version is shown at the bottom of the sidebar and in **Settings → About**, with a **What's new** list. After an update, Monotone shows what changed the first time it opens. Its download engine and components update themselves automatically (see above). A new version of the app itself, like 1.1.1, is installed by re-running `./build_mac.sh` with the new files.
 
 ## Project layout
 
@@ -168,8 +152,7 @@ run.py                 entry point
 monotone/
   app.py               main window: Watch, Library, Downloads, Settings pages
   library.py           saved videos, folders, offline copies (SQLite)
-  library_ui.py        Library page, sign-in, About / What's new
-  account.py           YouTube sign-in through the browser
+  library_ui.py        Library page, About / What's new
   changelog.py         release notes
   player.py            video player (dual-stream HD + A/V sync, full-screen controls)
   streamproxy.py       local proxy: chunked range requests with yt-dlp headers

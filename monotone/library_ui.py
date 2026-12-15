@@ -1,17 +1,14 @@
-"""Library page (saved folders + YouTube account), sign-in, About and What's new."""
-import subprocess
-import sys
-
+"""Library page (saved folders), About and What's new."""
 from PySide6.QtCore import QPoint, QRect, QRectF, QSize, Qt, QUrl, Signal
-from PySide6.QtGui import QAction, QColor, QDesktopServices, QFont, QFontMetrics, QPainter, QPainterPath, QPixmap
+from PySide6.QtGui import QAction, QColor, QDesktopServices, QFont, QFontMetrics, QPainter
 from PySide6.QtWidgets import (QDialog, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListView,
                                QListWidget, QListWidgetItem, QMenu, QMessageBox, QPushButton, QScrollArea,
                                QStackedWidget, QStyle, QStyledItemDelegate, QToolButton, QVBoxLayout, QWidget)
 
-from . import APP_AUTHOR, APP_VERSION, account, engine, theme
+from . import APP_AUTHOR, APP_VERSION, theme
 from .changelog import CHANGELOG
 from .library import SAVED
-from .widgets import EntryDelegate, EntryModel, fmt_duration, run_async
+from .widgets import EntryDelegate, EntryModel, fmt_duration
 
 
 def _label(text="", obj=None, font=None, wrap=False):
@@ -98,320 +95,6 @@ def _save_new(win, entry):
         win.toast(f"Saved to {win.library.folder_name(fid)}", 2200)
 
 
-# ====================================================================== avatar
-def avatar_pixmap(size, name, colors, photo: QPixmap = None):
-    dpr = 2
-    pm = QPixmap(size * dpr, size * dpr)
-    pm.fill(Qt.GlobalColor.transparent)
-    pm.setDevicePixelRatio(dpr)
-    p = QPainter(pm)
-    p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    path = QPainterPath()
-    path.addEllipse(QRectF(0, 0, size, size))
-    p.setClipPath(path)
-    if photo is not None and not photo.isNull():
-        sc = photo.scaled(size * dpr, size * dpr, Qt.AspectRatioMode.KeepAspectRatioByExpanding,
-                          Qt.TransformationMode.SmoothTransformation)
-        sc.setDevicePixelRatio(dpr)
-        p.drawPixmap(0, 0, sc)
-        # keep it monochrome
-        p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Saturation)
-        p.fillRect(QRectF(0, 0, size, size), QColor(0, 0, 0))
-    else:
-        p.fillRect(QRectF(0, 0, size, size), QColor(colors["inv_bg"]))
-        p.setPen(QColor(colors["inv_text"]))
-        f = theme.base_font(size * 0.34, QFont.Weight.DemiBold)
-        p.setFont(f)
-        letter = (name or "?").strip()[:1].upper() or "?"
-        if not name:
-            p.drawPixmap(QRect(int(size * 0.2), int(size * 0.2), int(size * 0.6), int(size * 0.6)),
-                         theme.icon_pixmap("user", colors["inv_text"], int(size * 0.6)))
-        else:
-            p.drawText(QRectF(0, 0, size, size), Qt.AlignmentFlag.AlignCenter, letter)
-    p.end()
-    return pm
-
-
-# ====================================================================== account chip
-class AccountChip(QPushButton):
-    """Sidebar button showing who is signed in."""
-
-    def __init__(self, win):
-        super().__init__()
-        self.win = win
-        self.setObjectName("Nav")
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setMinimumHeight(52)
-        self._photo = None
-        lay = QHBoxLayout(self)
-        lay.setContentsMargins(10, 6, 10, 6)
-        lay.setSpacing(10)
-        self.pic = QLabel()
-        self.pic.setFixedSize(30, 30)
-        self.pic.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        col = QVBoxLayout()
-        col.setSpacing(0)
-        self.name = _label("", font=theme.base_font(12.5, QFont.Weight.DemiBold))
-        self.sub = _label("", "Muted", theme.base_font(10.5))
-        for w in (self.name, self.sub):
-            w.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        col.addWidget(self.name)
-        col.addWidget(self.sub)
-        lay.addWidget(self.pic)
-        lay.addLayout(col, 1)
-        self.clicked.connect(win.open_account)
-        win.thumbs.loaded.connect(self._photo_loaded)
-
-    def _photo_loaded(self, url):
-        if url and url == self.win.account_info.get("avatar"):
-            self.refresh()
-
-    def refresh(self):
-        c = self.win.colors
-        info = self.win.account_info
-        browser = self.win.settings.cookies_browser
-        photo = self.win.thumbs.get(info.get("avatar")) if info.get("avatar") else None
-        if browser and info.get("ok"):
-            nm = info.get("name") or self.win.settings.account_name or "Signed in"
-            self.name.setText(QFontMetrics(self.name.font()).elidedText(nm, Qt.TextElideMode.ElideRight, 128))
-            self.sub.setText(f"YouTube · {account.SHORT.get(browser, browser)}")
-            self.pic.setPixmap(avatar_pixmap(30, nm, c, photo))
-            self.setToolTip("Signed in through your browser. Click to manage.")
-        elif browser:
-            self.name.setText(self.win.settings.account_name or "YouTube")
-            self.sub.setText("Checking sign-in…" if self.win.account_checking else "Not signed in · Fix")
-            self.pic.setPixmap(avatar_pixmap(30, "", c))
-            self.setToolTip("Click to reconnect your YouTube sign-in.")
-        else:
-            self.name.setText("Sign in")
-            self.sub.setText("with YouTube")
-            self.pic.setPixmap(avatar_pixmap(30, "", c))
-            self.setToolTip("Sign in through your browser to see your playlists.")
-
-
-# ====================================================================== sign-in dialog
-class SignInDialog(QDialog):
-    """Signing in always happens in the user's own browser; Monotone only reads
-    the YouTube session from it (never the password)."""
-
-    def __init__(self, win):
-        super().__init__(win)
-        self.win = win
-        self.setWindowTitle("Sign in with YouTube")
-        self.setModal(True)
-        self.browser = win.settings.cookies_browser or ""
-        lay = QVBoxLayout(self)
-        # Size the dialog from its contents (wrapped text included) so nothing is squeezed.
-        from PySide6.QtWidgets import QLayout
-        lay.setSizeConstraint(QLayout.SizeConstraint.SetFixedSize)
-        lay.setContentsMargins(30, 28, 30, 24)
-        lay.setSpacing(12)
-        head = QHBoxLayout()
-        logo = QLabel()
-        logo.setPixmap(theme.logo_pixmap(44, win.colors["text"], plate=False))
-        head.addWidget(logo)
-        head.addSpacing(8)
-        tl = QVBoxLayout()
-        tl.setSpacing(2)
-        self.h = _label("", font=theme.base_font(19, QFont.Weight.DemiBold, display=True))
-        self.hsub = _label("", "Muted", wrap=True)
-        self.hsub.setFixedWidth(400)
-        tl.addWidget(self.h)
-        tl.addWidget(self.hsub)
-        head.addLayout(tl, 1)
-        lay.addLayout(head)
-        lay.addSpacing(6)
-        # ---- page 1: signed out
-        p1 = QWidget()
-        l1 = QVBoxLayout(p1)
-        l1.setContentsMargins(0, 0, 0, 0)
-        l1.setSpacing(10)
-        l1.addWidget(_label("1   Choose the browser you use for YouTube", font=theme.base_font(13, QFont.Weight.DemiBold)))
-        from PySide6.QtWidgets import QButtonGroup, QGridLayout
-        grid = QGridLayout()
-        grid.setSpacing(8)
-        self.browsers = QButtonGroup(self)
-        self.browsers.setExclusive(True)
-        found = account.installed_browsers()
-        for i, (b, label) in enumerate(found):
-            btn = QPushButton(label)
-            btn.setObjectName("Choice")
-            btn.setCheckable(True)
-            btn.setCursor(Qt.CursorShape.PointingHandCursor)
-            btn.setProperty("browser", b)
-            btn.setMinimumHeight(38)
-            self.browsers.addButton(btn)
-            grid.addWidget(btn, i // 2, i % 2)
-            if b == self.browser:
-                btn.setChecked(True)
-        if self.browsers.checkedButton() is None and self.browsers.buttons():
-            self.browsers.buttons()[0].setChecked(True)
-        l1.addLayout(grid)
-        l1.addSpacing(4)
-        l1.addWidget(_label("2   Make sure you're signed in to YouTube there", font=theme.base_font(13, QFont.Weight.DemiBold)))
-        self.b_open = QPushButton("Open YouTube sign-in in this browser")
-        self.b_open.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.b_open.clicked.connect(self._open_browser)
-        r = QHBoxLayout()
-        r.addWidget(self.b_open)
-        r.addStretch(1)
-        l1.addLayout(r)
-        l1.addSpacing(4)
-        l1.addWidget(_label("3   Connect", font=theme.base_font(13, QFont.Weight.DemiBold)))
-        self.note = _label("", "Muted", wrap=True)
-        l1.addWidget(self.note)
-        self.p1 = p1
-        p1.setFixedWidth(470)
-        lay.addWidget(p1)
-
-        # ---- page 2: signed in
-        p2 = QWidget()
-        l2 = QVBoxLayout(p2)
-        l2.setContentsMargins(0, 0, 0, 0)
-        l2.setSpacing(12)
-        card = QFrame()
-        card.setObjectName("Card")
-        cl = QHBoxLayout(card)
-        cl.setContentsMargins(16, 14, 16, 14)
-        cl.setSpacing(14)
-        self.pic = QLabel()
-        self.pic.setFixedSize(48, 48)
-        cl.addWidget(self.pic)
-        cc = QVBoxLayout()
-        cc.setSpacing(2)
-        self.who = _label("", font=theme.base_font(15, QFont.Weight.DemiBold))
-        self.who_sub = _label("", "Muted")
-        cc.addWidget(self.who)
-        cc.addWidget(self.who_sub)
-        cl.addLayout(cc, 1)
-        l2.addWidget(card)
-        l2.addWidget(_label("Monotone stays signed in as long as you're signed in to YouTube in this browser. "
-                            "It re-reads the sign-in every 30 minutes, so signing out there signs you out here too.",
-                            "Muted", wrap=True))
-        self.p2 = p2
-        p2.setFixedWidth(470)
-        lay.addWidget(p2)
-
-        self.error = _label("", wrap=True)
-        self.error.setFixedWidth(470)
-        self.error.setStyleSheet("padding: 10px 12px; border-radius: 10px;")
-        self.error.hide()
-        lay.addWidget(self.error)
-        lay.addSpacing(6)
-        foot = QHBoxLayout()
-        self.b_signout = QPushButton("Sign out")
-        self.b_signout.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.b_signout.clicked.connect(self._sign_out)
-        self.b_switch = QPushButton("Use another browser")
-        self.b_switch.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.b_switch.clicked.connect(lambda: self._show(False))
-        foot.addWidget(self.b_signout)
-        foot.addWidget(self.b_switch)
-        foot.addStretch(1)
-        self.b_close = QPushButton("Close")
-        self.b_close.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.b_close.clicked.connect(self.reject)
-        self.b_connect = QPushButton("Connect")
-        self.b_connect.setObjectName("Primary")
-        self.b_connect.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.b_connect.setDefault(True)
-        self.b_connect.clicked.connect(self._connect)
-        foot.addWidget(self.b_close)
-        foot.addWidget(self.b_connect)
-        lay.addLayout(foot)
-        self.browsers.buttonClicked.connect(lambda *_: self._update_note())
-        self._show(bool(win.settings.cookies_browser and win.account_info.get("ok")))
-
-    def _current_browser(self):
-        b = self.browsers.checkedButton()
-        return b.property("browser") if b else ""
-
-    def _update_note(self):
-        b = self._current_browser()
-        if b == "safari":
-            t = ("Safari keeps its data private, so macOS will ask you to give Monotone Full Disk Access "
-                 "(System Settings → Privacy & Security). Chrome, Firefox, Brave and Edge don't need this.")
-        elif b in ("chrome", "brave", "edge", "chromium", "opera", "vivaldi"):
-            t = ("macOS may ask whether Monotone can use the browser's “Safe Storage” key. "
-                 "Choose “Always Allow” so it doesn't ask again.")
-        else:
-            t = "Monotone reads only the YouTube sign-in from it."
-        self.note.setText(t + " Your password never passes through Monotone.")
-
-    def _show(self, signed_in):
-        c = self.win.colors
-        self.p1.setVisible(not signed_in)
-        self.p2.setVisible(signed_in)
-        self.b_signout.setVisible(signed_in)
-        self.b_switch.setVisible(signed_in)
-        self.b_connect.setVisible(not signed_in)
-        self.b_close.setText("Done" if signed_in else "Cancel")
-        if signed_in:
-            info = self.win.account_info
-            nm = info.get("name") or self.win.settings.account_name or "Signed in"
-            self.h.setText("You're signed in")
-            self.hsub.setText("Your YouTube playlists are in the Library.")
-            self.who.setText(nm)
-            br = account.LABELS.get(self.win.settings.cookies_browser, self.win.settings.cookies_browser)
-            self.who_sub.setText(" · ".join(x for x in (info.get("handle"), f"through {br}" if br else "") if x))
-            photo = self.win.thumbs.get(info.get("avatar")) if info.get("avatar") else None
-            self.pic.setPixmap(avatar_pixmap(48, nm, c, photo))
-        else:
-            self.h.setText("Sign in with YouTube")
-            self.hsub.setText("Monotone uses the YouTube sign-in from your browser, so you never type "
-                              "your password here.")
-            self._update_note()
-        self.error.hide()
-        self.adjustSize()
-
-    def _open_browser(self):
-        b = self._current_browser()
-        url = "https://accounts.google.com/ServiceLogin?service=youtube&continue=https://www.youtube.com/"
-        app = {"chrome": "Google Chrome", "safari": "Safari", "firefox": "Firefox", "brave": "Brave Browser",
-               "edge": "Microsoft Edge", "chromium": "Chromium", "opera": "Opera", "vivaldi": "Vivaldi"}.get(b)
-        if sys.platform == "darwin" and app:
-            try:
-                subprocess.Popen(["open", "-a", app, url])
-                return
-            except Exception:
-                pass
-        QDesktopServices.openUrl(QUrl(url))
-
-    def _set_error(self, text):
-        c = self.win.colors
-        self.error.setStyleSheet(f"padding: 10px 12px; border-radius: 10px; background:{c['surface']};"
-                                 f"border: 1px solid {c['border2']}; color:{c['text']};")
-        self.error.setText(text)
-        self.error.show()
-        self.adjustSize()
-
-    def _connect(self):
-        b = self._current_browser()
-        if not b:
-            return
-        self.b_connect.setEnabled(False)
-        self.b_connect.setText("Connecting…")
-        self.error.hide()
-        run_async(account.connect, b, self.win.settings, on_done=lambda info: self._connected(b, info),
-                  on_error=self._failed)
-
-    def _connected(self, browser, info):
-        self.b_connect.setEnabled(True)
-        self.b_connect.setText("Connect")
-        self.win.signed_in(browser, info)
-        self._show(True)
-
-    def _failed(self, e):
-        self.b_connect.setEnabled(True)
-        self.b_connect.setText("Try again")
-        msg = str(e) if isinstance(e, account.SignInError) else engine.friendly_error(e)
-        self._set_error(msg)
-
-    def _sign_out(self):
-        self.win.sign_out()
-        self._show(False)
-
-
 # ====================================================================== folder list
 ROLE_KIND = Qt.ItemDataRole.UserRole + 1
 ROLE_KEY = Qt.ItemDataRole.UserRole + 2
@@ -481,8 +164,6 @@ class LibraryPage(QWidget):
         self.lib = win.library
         self.setObjectName("Page")
         self.source = ("folder", SAVED)
-        self._token = 0
-        self._feed_cache = {}
 
         root = QHBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
@@ -516,18 +197,6 @@ class LibraryPage(QWidget):
         self.sources.currentItemChanged.connect(self._source_changed)
         self.sources.itemDoubleClicked.connect(self._source_double)
         sl.addWidget(self.sources, 1)
-        self.signin_card = QFrame()
-        self.signin_card.setObjectName("Card")
-        sc = QVBoxLayout(self.signin_card)
-        sc.setContentsMargins(14, 12, 14, 14)
-        sc.setSpacing(8)
-        sc.addWidget(_label("See your YouTube playlists, liked videos and Watch later here.", "Muted", wrap=True))
-        b = QPushButton("Sign in")
-        b.setObjectName("Primary")
-        b.setCursor(Qt.CursorShape.PointingHandCursor)
-        b.clicked.connect(win.open_account)
-        sc.addWidget(b)
-        sl.addWidget(self.signin_card)
         root.addWidget(side)
         div = QFrame()
         div.setObjectName("Divider")
@@ -561,12 +230,10 @@ class LibraryPage(QWidget):
         self.b_more.setObjectName("Ghost")
         self.b_more.setIconSize(QSize(18, 18))
         self.b_more.setToolTip("More")
-        self.b_refresh = QPushButton("  Refresh")
-        for w in (self.b_play, self.b_refresh, self.b_more):
+        for w in (self.b_play, self.b_more):
             w.setCursor(Qt.CursorShape.PointingHandCursor)
             top.addWidget(w)
         self.b_play.clicked.connect(lambda: self._play(0))
-        self.b_refresh.clicked.connect(lambda: self._load(force=True))
         self.b_more.clicked.connect(self._folder_more)
         ml.addLayout(top)
 
@@ -643,14 +310,6 @@ class LibraryPage(QWidget):
         header("Folders")
         for f in self.lib.folders():
             item(f["name"], "folder", f["id"], "bookmark" if f["id"] == SAVED else "folder", f["count"])
-        signed = self.win.is_signed_in()
-        if signed:
-            header("YouTube")
-            icons = {"liked": "heart", "later": "clock", "history": "history", "subs": "subs"}
-            for title, url, key in account.FEEDS:
-                item(title, "feed", key, icons[key])
-            item("Your playlists", "playlists", "playlists", "playlist")
-        self.signin_card.setVisible(not signed)
         if self.sources.currentItem() is None:
             for i in range(self.sources.count()):
                 if self.sources.item(i).data(ROLE_KIND) == "folder":
@@ -732,16 +391,7 @@ class LibraryPage(QWidget):
             menu.addSeparator()
             menu.addAction("New folder…", self._new_folder)
             menu.addAction("Show offline copies in Finder", lambda: self.win.reveal(self.lib.offline_dir()))
-        else:
-            menu.addAction("Open on YouTube", lambda: QDesktopServices.openUrl(QUrl(self._feed_url())))
-            menu.addAction("Save all to a folder…", self._save_all_to_folder)
         menu.exec(self.b_more.mapToGlobal(QPoint(0, self.b_more.height() + 4)))
-
-    def _feed_url(self):
-        kind, key = self.source
-        if kind == "playlists":
-            return "https://www.youtube.com/feed/playlists"
-        return next((u for _t, u, k in account.FEEDS if k == key), "https://www.youtube.com/")
 
     def _lib_changed(self):
         # update counts / names, and the list if a folder is shown
@@ -750,70 +400,15 @@ class LibraryPage(QWidget):
             self._load()
 
     # ------------------------------------------------------------ contents
-    def _load(self, force=False):
-        kind, key = self.source
-        self._token += 1
-        tok = self._token
+    def _load(self):
+        _kind, key = self.source
         self.select_all.blockSignals(True)
         self.select_all.setChecked(False)
         self.select_all.blockSignals(False)
-        self.delegate.show_checkbox = kind != "playlists"
-        is_folder = kind == "folder"
-        self.b_refresh.setVisible(not is_folder)
-        self.b_remove_sel.setVisible(is_folder)
-        if is_folder:
-            name = self.lib.folder_name(key)
-            self.h.setText(name)
-            entries = self.lib.videos(key)
-            self._show(entries, "This folder is empty.\nUse Save under any video to add it here.")
-            return
-        title = "Your playlists" if kind == "playlists" else next(t for t, _u, k in account.FEEDS if k == key)
-        self.h.setText(title)
-        cached = self._feed_cache.get(self.source)
-        if cached is not None and not force:
-            self._show(cached, "Nothing here yet.")
-            return
-        self.hsub.setText("Loading…")
-        self.model.set_entries([])
-        self.empty.setText("Loading from YouTube…")
-        self.stack.setCurrentWidget(self.empty)
-        if kind == "playlists":
-            run_async(account.my_playlists, self.win.settings,
-                      on_done=lambda r: self._feed_done(tok, [self._playlist_entry(p) for p in r]),
-                      on_error=lambda e: self._feed_failed(tok, e))
-        else:
-            run_async(engine.resolve, self._feed_url(), self.win.settings,
-                      on_done=lambda r: self._feed_done(tok, r.get("entries") or []),
-                      on_error=lambda e: self._feed_failed(tok, e))
-
-    @staticmethod
-    def _playlist_entry(p):
-        n = p.get("count")
-        return {"id": "", "title": p["title"], "url": p["url"], "thumb": p.get("thumb") or "",
-                "meta": f"{n} video{'s' if n != 1 else ''}" if n is not None else "Playlist", "playlist": True}
-
-    def _feed_done(self, tok, entries):
-        if tok != self._token:
-            return
-        self._feed_cache[self.source] = entries
-        self._show(entries, "Nothing here yet.")
-
-    def _feed_failed(self, tok, e):
-        if tok != self._token:
-            return
-        msg = str(e) if isinstance(e, account.SignInError) else engine.friendly_error(e)
-        self.hsub.setText("")
-        self.empty.setText(f"Couldn't load this from YouTube.\n{msg}")
-        self.stack.setCurrentWidget(self.empty)
+        self.h.setText(self.lib.folder_name(key))
+        self._show(self.lib.videos(key), "This folder is empty.\nUse Save under any video to add it here.")
 
     def _show(self, entries, empty_text):
-        # mark offline copies for YouTube lists too
-        for e in entries:
-            if e.get("id") and not e.get("playlist"):
-                v = self.lib.get(e["id"]) if self.source[0] != "folder" else None
-                if v:
-                    e["offline"] = v["offline"]
-                    e["local_file"] = v["local_file"]
         self._all = entries
         self._apply_filter()
         self.empty.setText(empty_text)
@@ -826,16 +421,12 @@ class LibraryPage(QWidget):
         n = len(self._all)
         total = sum(e.get("duration") or 0 for e in self._all)
         offline = sum(1 for e in self._all if e.get("offline"))
-        if self.source[0] == "playlists":
-            sub = f"{n} playlist{'s' if n != 1 else ''}"
-        else:
-            sub = " · ".join(x for x in (f"{n} video{'s' if n != 1 else ''}",
+        sub = " · ".join(x for x in (f"{n} video{'s' if n != 1 else ''}",
                                          fmt_duration(total) if total else "",
                                          f"{offline} offline" if offline else "") if x)
         self.hsub.setText(sub)
         self.stack.setCurrentWidget(self.view if rows else self.empty)
-        self.b_play.setEnabled(bool(rows) and self.source[0] != "playlists")
-        self.select_all.setVisible(self.source[0] != "playlists")
+        self.b_play.setEnabled(bool(rows))
         self._sel_changed()
 
     def _sel_changed(self, *_):
@@ -844,21 +435,15 @@ class LibraryPage(QWidget):
                      (self.b_dl_sel, "Download")):
             b.setEnabled(n > 0)
             b.setText(f"{t} ({n})" if n else t)
-        self.b_offline_sel.setVisible(self.source[0] != "playlists")
-        self.b_dl_sel.setVisible(self.source[0] != "playlists")
 
     def _selected(self):
         return [self.model.entries[r] for r in sorted(self.model.checked)]
 
     def _activate(self, row):
-        e = self.model.entries[row]
-        if e.get("playlist"):
-            self.win.open_in_watch(e["url"])
-        else:
-            self._play(row)
+        self._play(row)
 
     def _play(self, row):
-        entries = [e for e in self.model.entries if not e.get("playlist")]
+        entries = list(self.model.entries)
         if entries:
             self.win.play_entries(entries, self.h.text(), row)
 
@@ -884,35 +469,12 @@ class LibraryPage(QWidget):
         self.win.toast(f"Making {len(vids)} video{'s' if len(vids) != 1 else ''} available offline…"
                        if vids else "Everything in this folder is already offline.")
 
-    def _save_all_to_folder(self):
-        entries = [e for e in self.model.entries if e.get("id")]
-        if not entries:
-            return
-        menu = QMenu(self)
-        for f in self.lib.folders():
-            menu.addAction(f["name"], lambda fid=f["id"]: self._save_many(entries, fid))
-        menu.addSeparator()
-        menu.addAction("New folder…", lambda: self._save_many(entries, new_folder(self, self.lib, self.win.toast)))
-        menu.exec(self.b_more.mapToGlobal(QPoint(0, self.b_more.height() + 4)))
-
-    def _save_many(self, entries, fid):
-        if not fid:
-            return
-        for e in entries:
-            self.lib.save(e, fid)
-        self.win.toast(f"Saved {len(entries)} videos to {self.lib.folder_name(fid)}")
-
     def _item_menu(self, pos):
         idx = self.view.indexAt(pos)
         if not idx.isValid():
             return
         e = self.model.entries[idx.row()]
         menu = QMenu(self)
-        if e.get("playlist"):
-            menu.addAction("Open", lambda: self.win.open_in_watch(e["url"]))
-            menu.addAction("Open on YouTube", lambda: QDesktopServices.openUrl(QUrl(e["url"])))
-            menu.exec(self.view.viewport().mapToGlobal(pos))
-            return
         menu.addAction("Play", lambda: self._play(idx.row()))
         sub = build_save_menu(self.win, e, menu)
         sub.setTitle("Save to folder")
@@ -937,12 +499,6 @@ class LibraryPage(QWidget):
                     e["offline"], e["local_file"] = v["offline"], v["local_file"]
         self.view.viewport().update()
 
-    def signed_in_changed(self):
-        self._feed_cache.clear()
-        if self.source[0] != "folder" and not self.win.is_signed_in():
-            self.source = ("folder", SAVED)
-        self.rebuild_sources()
-
     def apply_theme(self, c):
         self.delegate.colors = c
         self.delegate._rounded.clear()
@@ -950,7 +506,6 @@ class LibraryPage(QWidget):
         self.b_new.setIcon(theme.icon("plus", c["text"], 18))
         self.b_more.setIcon(theme.icon("more", c["text"], 18))
         self.b_play.setIcon(theme.icon("play", c["inv_text"], 14))
-        self.b_refresh.setIcon(theme.icon("retry", c["text"], 14))
         self.vdiv.setStyleSheet(f"background:{c['border']};")
         self.view.viewport().update()
         self.sources.viewport().update()
