@@ -3,7 +3,8 @@ name: Build
 on:
   push:
     branches: [main]
-    tags: ["v*"]
+  release:
+    types: [published]   # builds and attaches the installers to the release
   workflow_dispatch:
 
 permissions:
