@@ -168,7 +168,10 @@ def run(out_dir: str, youtube: str | None) -> int:
     def finish():
         p.stop()
         failed = [r for r, req in results if not r and req]
-        log(f"\n{len(results) - len(failed)}/{len(results)} checks passed" + (" - FAILED" if failed else ""))
+        req = [r for r, rq in results if rq]
+        warns = sum(1 for r, rq in results if not r and not rq)
+        log(f"\n{len(req) - len(failed)}/{len(req)} required checks passed"
+            + (f", {warns} warning(s)" if warns else "") + (" - FAILED" if failed else ""))
         report.close()
         srv.shutdown()
         w.close()

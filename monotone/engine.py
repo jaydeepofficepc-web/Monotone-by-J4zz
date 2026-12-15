@@ -147,10 +147,10 @@ def friendly_error(exc) -> str:
     msg = re.sub(r"^ERROR:\s*", "", msg)
     low = msg.lower()
     if "sign in to confirm" in low and "bot" in low:
-        return ("YouTube wants to confirm you're not a bot. Open Settings → Reliability "
-                "and choose the browser you're signed in to YouTube with.")
+        return ("YouTube is asking to confirm you're not a bot. This usually passes on its own: "
+                "wait a few minutes and try again, or switch to another network (VPNs often trigger it).")
     if "age" in low and ("confirm your age" in low or "age-restricted" in low or "inappropriate" in low):
-        return "This video is age-restricted. Choose your browser in Settings → Reliability to use your YouTube sign-in."
+        return "This video is age-restricted. YouTube only shows it to signed-in accounts, so Monotone can't play or download it."
     if "private video" in low:
         return "This video is private."
     if "members-only" in low or "join this channel" in low:
