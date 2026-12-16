@@ -56,9 +56,8 @@ def _bundled(name):
 def ffmpeg_path():
     with _tools_lock:
         if "ffmpeg" not in _tools:
-            # Homebrew ffmpeg (comes with ffprobe) > auto-updated > bundled > pip copy
-            from . import updater
-            path = shutil.which("ffmpeg") or updater.active_tool("ffmpeg") or _bundled("ffmpeg")
+            # the copy shipped with this release > one installed on the computer > pip copy
+            path = _bundled("ffmpeg") or shutil.which("ffmpeg")
             if not path:
                 try:
                     import imageio_ffmpeg
@@ -73,10 +72,7 @@ def js_runtimes():
     with _tools_lock:
         if "js" not in _tools:
             rt = {}
-            from . import updater
-            if updater.active_tool("deno"):
-                rt["deno"] = {"path": updater.active_tool("deno")}
-            elif _bundled("deno"):
+            if _bundled("deno"):
                 rt["deno"] = {"path": _bundled("deno")}
             try:
                 import deno

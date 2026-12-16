@@ -588,9 +588,8 @@ class WhatsNewDialog(QDialog):
         scroll.setWidget(body)
         lay.addWidget(scroll, 1)
         lay.addSpacing(8)
-        note = _label("Monotone keeps itself working: its download engine and components update "
-                      "automatically in the background, and new versions of Monotone bring new features. "
-                      "You'll see what changed here after each update.", "Faint", wrap=True)
+        note = _label("When a new version of Monotone is released, it tells you what's new and installs it "
+                      "in one click. You'll see what changed here after each update.", "Faint", wrap=True)
         lay.addWidget(note)
         lay.addSpacing(10)
         foot = QHBoxLayout()
@@ -624,8 +623,8 @@ class AboutCard(QFrame):
         col.addWidget(_label(f"Version {APP_VERSION}", font=theme.base_font(13, QFont.Weight.DemiBold)))
         col.addWidget(_label(f"Developed by {APP_AUTHOR}", "Muted"))
         col.addSpacing(6)
-        col.addWidget(_label("A black & white YouTube player and downloader. Its components update "
-                             "automatically, and new versions arrive with new features.", "Muted", wrap=True))
+        col.addWidget(_label("A black & white YouTube player and downloader. New versions arrive from "
+                             "Monotone's official GitHub page with new features and fixes.", "Muted", wrap=True))
         col.addSpacing(8)
         r = QHBoxLayout()
         b = QPushButton("What's new")

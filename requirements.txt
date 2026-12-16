@@ -1,6 +1,20 @@
-PySide6>=6.7
-yt-dlp[default]>=2026.12.12
-imageio-ffmpeg>=0.5
-deno>=2.5
-certifi
-packaging>=24
+# Everything Monotone needs, pinned to exact versions.
+# Every release is built from this list, so all Windows and Mac users get the
+# same tested versions. To update one (e.g. when YouTube changes and a new
+# yt-dlp fixes it): change its version here, bump APP_VERSION in
+# monotone/__init__.py, add a changelog entry, and push. See RELEASING.md.
+
+# interface + video playback
+PySide6==6.12.1
+
+# YouTube engine (+ the helpers it uses)
+yt-dlp[default]==2026.12.12
+yt-dlp-ejs==0.9.0
+
+# bundled tools: ffmpeg (merging, MP3) and deno (YouTube's JavaScript checks)
+imageio-ffmpeg==0.8.2
+deno==2.9.9
+
+# secure connections and version checks
+certifi==2026.11.20
+packaging==26.4

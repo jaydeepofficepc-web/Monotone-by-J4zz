@@ -1,12 +1,20 @@
 #!/bin/bash
-# Builds a standalone Monotone.app (and Monotone.dmg) in mac/dist
+# Builds Monotone for Mac into mac/dist:
+#   Monotone for Mac/   Monotone.app + "Install Monotone.command" + READ ME.txt
+#   Monotone-Mac.zip    that folder, zipped (also what in-app updates download)
 # Usage:  ./mac/build_mac.sh   (from anywhere)
 set -euo pipefail
 cd "$(dirname "$0")/.."      # repository root: the app code is shared with Windows
 
 PY="${PYTHON:-python3}"
-if ! "$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)'; then
-  echo "Python 3.10+ is required (brew install python@3.13)"; exit 1
+if ! "$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' 2>/dev/null; then
+  if command -v brew >/dev/null; then
+    echo "==> Installing Python 3.12 (needed to build)"
+    brew install python@3.12 && PY="$(brew --prefix)/bin/python3.12"
+  fi
+  if ! "$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' 2>/dev/null; then
+    echo "Python 3.10+ is required. Install it from https://www.python.org/downloads/ and run this again."; exit 1
+  fi
 fi
 
 echo "==> Creating build environment"
@@ -64,11 +72,17 @@ AUTHOR="$(python -c 'import monotone; print(monotone.APP_AUTHOR)')"
 /usr/libexec/PlistBuddy -c "Add :CFBundleGetInfoString string Monotone $VERSION, developed by $AUTHOR" "$PLIST" 2>/dev/null || true
 codesign --force --deep --sign - "mac/dist/Monotone.app" >/dev/null 2>&1 || true
 
-echo "==> Packaging Monotone.dmg"
-rm -f mac/dist/Monotone.dmg
-hdiutil create -volname Monotone -srcfolder mac/dist/Monotone.app -ov -format UDZO mac/dist/Monotone.dmg >/dev/null
+echo "==> Putting everything in one folder"
+PKG="mac/dist/Monotone for Mac"
+rm -rf "$PKG" mac/dist/Monotone-Mac.zip
+mkdir -p "$PKG"
+ditto mac/dist/Monotone.app "$PKG/Monotone.app"
+cp "mac/Install Monotone.command" "$PKG/Install Monotone.command"
+chmod +x "$PKG/Install Monotone.command"
+sed "s/{VERSION}/$VERSION/" "mac/READ ME.txt" > "$PKG/READ ME.txt"
+ditto -c -k --sequesterRsrc --keepParent "$PKG" mac/dist/Monotone-Mac.zip
 
 echo
-echo "Done:"
-echo "  mac/dist/Monotone.app   ← drag into /Applications"
-echo "  mac/dist/Monotone.dmg"
+echo "Done. Monotone $VERSION for Mac:"
+echo "  mac/dist/Monotone for Mac/   ← double-click \"Install Monotone.command\" inside"
+echo "  mac/dist/Monotone-Mac.zip    ← the same folder, zipped, to share"

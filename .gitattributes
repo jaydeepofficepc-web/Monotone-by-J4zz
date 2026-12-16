@@ -3,3 +3,4 @@
 *.iss text eol=crlf
 *.sh text eol=lf
 *.command text eol=lf
+windows/*.txt text eol=crlf

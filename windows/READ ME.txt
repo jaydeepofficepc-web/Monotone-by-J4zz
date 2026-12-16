@@ -1,0 +1,27 @@
+MONOTONE {VERSION} for Windows
+Developed by J4zz
+==========================================
+
+INSTALL (recommended)
+  1. Double-click "Install Monotone.exe".
+  2. If Windows says "Windows protected your PC", click "More info", then "Run anyway".
+     (Monotone isn't signed with a paid certificate, so Windows asks the first time.)
+  3. Click "Yes" when Windows asks for administrator permission.
+  4. Click through the installer. When it's done, open Monotone from the Start menu.
+
+  The installer puts Monotone in Program Files for everyone on this computer,
+  adds it to the Start menu (and the desktop if you want), adds it to PATH,
+  and can be uninstalled from Settings > Apps.
+
+OR RUN IT WITHOUT INSTALLING
+  Open the "Monotone (portable)" folder and double-click "Monotone.exe".
+
+UPDATES
+  When a new version is released, Monotone shows "Update ready" with what's new.
+  Click "Download & install" and it updates itself. Everything it needs
+  (yt-dlp, ffmpeg, deno) comes with each version, so there's nothing else to install.
+
+YOUR DATA
+  Library, folders and settings: %APPDATA%\Monotone
+  Offline copies of saved videos: Videos\Monotone Library
+  Uninstalling keeps these.

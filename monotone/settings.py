@@ -15,8 +15,8 @@ class _Data:
     playback_quality: str = "1080"       # max height for playback, or "auto"
     autoplay_next: bool = True
     embed_metadata: bool = True
-    auto_update_engine: bool = True      # install component updates automatically
-    update_interval_hours: int = 6       # 0 = only at launch
+    check_app_updates: bool = True       # look for new Monotone releases on GitHub
+    skipped_version: str = ""            # "Skip this version" in the update window
     volume: int = 80
     library_dir: str = ""                # where offline copies of saved videos go
     offline_quality: str = "1080"        # "720" | "1080" | "best"

@@ -1,6 +1,15 @@
 """Release notes shown in “What's new” and Settings → About."""
 
 CHANGELOG = [
+    ("1.3.0", "December 2026", [
+        "Updates now come straight from Monotone's official GitHub page. When a new version is out, "
+        "you'll see \"Update ready\" with the version and what's new, and can install it in one click.",
+        "Every version now ships with tested versions of everything it needs (yt-dlp, ffmpeg, deno), "
+        "so nothing changes behind your back. The old automatic component updates are gone.",
+        "New Windows installer: installs for everyone on the computer (asks for administrator rights), "
+        "adds Monotone to the Start menu and to PATH, and removes everything when uninstalled.",
+        "Downloads for Windows and Mac now come as one folder each, with everything inside.",
+    ]),
     ("1.2.0", "December 2026", [
         "Monotone now runs on Windows too, with an installer (Start menu and desktop shortcuts) "
         "and a portable zip.",

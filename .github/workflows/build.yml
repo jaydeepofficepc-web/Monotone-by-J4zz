@@ -1,14 +1,20 @@
+# Builds and tests Monotone on Windows and Mac for every push to main.
+# When monotone/__init__.py has a new APP_VERSION (one without a release yet),
+# it also publishes a GitHub release with both downloads. The app finds that
+# release and offers the update. See RELEASING.md.
 name: Build
 
 on:
   push:
     branches: [main]
-  release:
-    types: [published]   # builds and attaches the installers to the release
   workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   windows:
@@ -18,39 +24,49 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install Inno Setup
-        shell: pwsh
-        run: |
-          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
-      - name: Build
+      - name: Build (app, installer, folder + zip)
         shell: pwsh
         run: ./windows/build_windows.ps1
       - name: Self-test
         shell: pwsh
         run: |
           $env:APPDATA = "$env:RUNNER_TEMP\appdata"
-          $p = Start-Process windows\dist\Monotone\Monotone.exe -ArgumentList "--selftest","--selftest-out","$env:RUNNER_TEMP\selftest.txt" -Wait -PassThru
+          $p = Start-Process "windows\dist\Monotone for Windows\Monotone (portable)\Monotone.exe" -ArgumentList "--selftest","--selftest-out","$env:RUNNER_TEMP\selftest.txt" -Wait -PassThru
           Get-Content "$env:RUNNER_TEMP\selftest.txt"
           if ($p.ExitCode -ne 0) { throw "self-test failed ($($p.ExitCode))" }
-      - name: Smoke test (window, playback, full screen, downloads)
+      - name: Smoke test (window, playback, full screen, downloads, update check)
         shell: pwsh
         run: |
           $env:APPDATA = "$env:RUNNER_TEMP\appdata"
           $out = "$env:RUNNER_TEMP\smoke-windows"
-          $p = Start-Process windows\dist\Monotone\Monotone.exe -ArgumentList "--smoke-test","$out","--youtube","https://www.youtube.com/watch?v=aqz-KE-bpKQ" -Wait -PassThru
+          $p = Start-Process "windows\dist\Monotone for Windows\Monotone (portable)\Monotone.exe" -ArgumentList "--smoke-test","$out","--youtube","https://www.youtube.com/watch?v=aqz-KE-bpKQ" -Wait -PassThru
           Get-Content "$out\report.txt"
           if ($p.ExitCode -ne 0) { throw "smoke test failed ($($p.ExitCode))" }
-      - name: Test installer (silent install + launch)
+      - name: Test installer (admin install, PATH, uninstall)
         shell: pwsh
         run: |
-          $setup = Get-ChildItem windows\dist\Monotone-Setup-*.exe | Select-Object -First 1
-          Start-Process $setup.FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait
-          $exe = "$env:LOCALAPPDATA\Programs\Monotone\Monotone.exe"
-          if (-not (Test-Path $exe)) { throw "installer did not install Monotone.exe" }
+          $setup = "windows\dist\Monotone for Windows\Install Monotone.exe"
+          $p = Start-Process $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "installer failed ($($p.ExitCode))" }
+          $dir = "$env:ProgramFiles\Monotone"
+          if (-not (Test-Path "$dir\Monotone.exe")) { throw "Monotone.exe not in Program Files" }
+          $path = [Environment]::GetEnvironmentVariable("Path", "Machine")
+          if (-not ($path.Split(';') -contains $dir)) { throw "install folder not added to PATH" }
+          if (-not (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Monotone.lnk")) { throw "no Start menu shortcut" }
+          Write-Host "Installed to $dir, on PATH, Start menu shortcut present"
           $env:APPDATA = "$env:RUNNER_TEMP\appdata2"
-          $p = Start-Process $exe -ArgumentList "--selftest","--selftest-out","$env:RUNNER_TEMP\installed.txt" -Wait -PassThru
+          $p = Start-Process "$dir\Monotone.exe" -ArgumentList "--selftest","--selftest-out","$env:RUNNER_TEMP\installed.txt" -Wait -PassThru
           Get-Content "$env:RUNNER_TEMP\installed.txt"
           if ($p.ExitCode -ne 0) { throw "installed app self-test failed" }
+          # installing again over itself (what an update does) must work too
+          $p = Start-Process $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "re-install failed" }
+          $p = Start-Process "$dir\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
+          Start-Sleep 3
+          if (Test-Path "$dir\Monotone.exe") { throw "uninstall left Monotone.exe behind" }
+          $path = [Environment]::GetEnvironmentVariable("Path", "Machine")
+          if ($path.Split(';') -contains $dir) { throw "uninstall left the PATH entry" }
+          Write-Host "Uninstall removed the app and its PATH entry"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -60,15 +76,9 @@ jobs:
         with:
           name: Monotone-Windows
           path: |
-            windows/dist/Monotone-Setup-*.exe
-            windows/dist/Monotone-*-Windows.zip
-      - name: Attach to release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            windows/dist/Monotone-Setup-*.exe
-            windows/dist/Monotone-*-Windows.zip
+            windows/dist/Monotone-Windows.zip
+            windows/dist/Monotone-Setup-Windows.exe
+          compression-level: 0
 
   macos:
     runs-on: macos-latest
@@ -77,28 +87,70 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Build
+      - name: Build (app, folder + zip)
         run: PYTHON=python ./mac/build_mac.sh
-      - name: Self-test
-        run: mac/dist/Monotone.app/Contents/MacOS/Monotone --selftest
-      - name: Smoke test (window, playback, full screen, downloads)
+      - name: Self-test (the app inside the zip)
+        run: |
+          mkdir -p "$RUNNER_TEMP/unzipped" && ditto -x -k mac/dist/Monotone-Mac.zip "$RUNNER_TEMP/unzipped"
+          ls -la "$RUNNER_TEMP/unzipped/Monotone for Mac"
+          test -x "$RUNNER_TEMP/unzipped/Monotone for Mac/Install Monotone.command"
+          "$RUNNER_TEMP/unzipped/Monotone for Mac/Monotone.app/Contents/MacOS/Monotone" --selftest
+      - name: Smoke test (window, playback, full screen, downloads, update check)
         run: |
           OUT="$RUNNER_TEMP/smoke-macos"
           mac/dist/Monotone.app/Contents/MacOS/Monotone --smoke-test "$OUT" --youtube https://www.youtube.com/watch?v=aqz-KE-bpKQ || { cat "$OUT/report.txt"; exit 1; }
           cat "$OUT/report.txt"
+      - name: Test installer script
+        run: |
+          "$RUNNER_TEMP/unzipped/Monotone for Mac/Install Monotone.command" < /dev/null
+          test -x /Applications/Monotone.app/Contents/MacOS/Monotone
+          pkill -x Monotone || true
+          /Applications/Monotone.app/Contents/MacOS/Monotone --selftest
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: smoke-test-macos
           path: ${{ runner.temp }}/smoke-macos/*.*
-      - name: Rename dmg
-        run: mv mac/dist/Monotone.dmg "mac/dist/Monotone-$(python -c 'import monotone; print(monotone.APP_VERSION)')-macOS.dmg"
       - uses: actions/upload-artifact@v4
         with:
-          name: Monotone-macOS
-          path: mac/dist/Monotone-*-macOS.dmg
-      - name: Attach to release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+          name: Monotone-Mac
+          path: mac/dist/Monotone-Mac.zip
+          compression-level: 0
+
+  release:
+    # Publishes a release when APP_VERSION is new. Both builds must have passed.
+    needs: [windows, macos]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
-          files: mac/dist/Monotone-*-macOS.dmg
+          python-version: "3.12"
+      - name: Is this a new version?
+        id: ver
+        run: |
+          pip install -q packaging
+          V=$(python -c 'import monotone; print(monotone.APP_VERSION)')
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          if gh release view "v$V" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "new=false" >> "$GITHUB_OUTPUT"; echo "v$V is already released. Nothing to publish."
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"; echo "v$V is new: publishing a release."
+          fi
+      - uses: actions/download-artifact@v4
+        if: steps.ver.outputs.new == 'true'
+        with:
+          pattern: Monotone-*
+          merge-multiple: true
+          path: release
+      - name: Publish release
+        if: steps.ver.outputs.new == 'true'
+        run: |
+          python .github/release_notes.py > notes.md
+          ls -la release
+          gh release create "v${{ steps.ver.outputs.version }}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Monotone ${{ steps.ver.outputs.version }}" --notes-file notes.md \
+            release/Monotone-Windows.zip release/Monotone-Setup-Windows.exe release/Monotone-Mac.zip

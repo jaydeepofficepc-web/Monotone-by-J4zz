@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QComboBox,
                                QMenu, QMessageBox, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QSpinBox,
                                QSplitter, QStackedWidget, QToolButton, QVBoxLayout, QWidget)
 
-from . import APP_AUTHOR, APP_NAME, APP_VERSION, engine, theme, updater
+from . import APP_AUTHOR, APP_NAME, APP_VERSION, engine, theme
 from .library import OFFLINE_QUALITIES, Library, offline_option
 from .library_ui import AboutCard, Brand, LibraryPage, WhatsNewDialog, build_save_menu
 from .dialogs import BatchDialog, DownloadDialog
@@ -17,7 +17,7 @@ from .downloads import ACTIVE, CANCELLED, DONE, DOWNLOADING, FAILED, PROCESSING,
 from .paths import FILE_MANAGER, IS_MAC, IS_WIN, MOD, app_support_dir
 from .player import Player
 from .streamproxy import StreamProxy
-from .update_service import ComponentsPanel, UpdateService, spawn_new_instance
+from .update_ui import UpdateChecker, UpdateDialog
 from .widgets import EntryDelegate, EntryModel, ThumbLoader, Toast, fmt_duration, fmt_views, run_async
 
 
@@ -88,6 +88,13 @@ def set_title_bar_dark(widget, dark):
                 break
     except Exception:
         pass
+
+
+def _remove_old_component_updates():
+    """Versions 1.0-1.2 downloaded component updates into the app's data folder.
+    Components now come with each release, so those copies are deleted."""
+    import shutil
+    shutil.rmtree(app_support_dir() / "engine", ignore_errors=True)
 
 
 def _forget_old_sign_in():
@@ -909,14 +916,30 @@ class SettingsPage(QWidget):
         s.changed.connect(lambda k: self._sync_library() if k == "library_dir" else None)
         self._sync_library()
 
-        section("Components",
-                "Everything Monotone needs to run. New versions are found and installed automatically, "
-                "so downloads keep working when YouTube changes.")
-        self.components = ComponentsPanel(win.updates, s, win.toast, win.restart)
-        lay.addWidget(self.components)
-        lay.addSpacing(8)
+        section("Updates",
+                "New versions of Monotone are published on its official GitHub page. When one is out, "
+                "Monotone shows you what's new and installs it in one click. Each version brings tested "
+                "versions of everything it needs (yt-dlp, ffmpeg and more), so there's nothing else to update.")
+        self.auto_check = QCheckBox("")
+        self.auto_check.setChecked(s.check_app_updates)
+        self.auto_check.toggled.connect(lambda v: s.set("check_app_updates", v))
+        row("Check for updates automatically", self.auto_check, "When Monotone opens, and every few hours.")
+        up_row = QHBoxLayout()
+        up_col = QVBoxLayout()
+        up_col.setSpacing(2)
+        up_col.addWidget(_label(f"Monotone {APP_VERSION}", font=theme.base_font(13)))
+        self.update_status = _label("Not checked yet.", "Muted", wrap=True)
+        up_col.addWidget(self.update_status)
+        up_row.addLayout(up_col, 1)
+        self.b_check = QPushButton("Check for updates")
+        self.b_check.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.b_check.clicked.connect(self._check_now)
+        up_row.addWidget(self.b_check)
+        lay.addLayout(up_row)
+        lay.addSpacing(10)
         self.engine_label = _label("", "Faint", wrap=True)
         lay.addWidget(self.engine_label)
+        win.updater.checked.connect(self._checked)
         section("About")
         self.about = AboutCard(win)
         self.about.whats_new.connect(lambda: WhatsNewDialog(win).exec())
@@ -934,9 +957,22 @@ class SettingsPage(QWidget):
             self.win.library.relink_offline()
             self.win.library.changed.emit()
 
+    def _check_now(self):
+        self.b_check.setEnabled(False)
+        self.update_status.setText("Checking…")
+        self._manual = True
+        self.win.updater.check(manual=True)
+
+    def _checked(self, text, available):
+        self.update_status.setText(text)
+        self.b_check.setEnabled(True)
+        if getattr(self, "_manual", False) and not available:
+            self.win.toast(text, 4000)
+        self._manual = False
+
     def refresh_engine(self):
         st = engine.engine_status()
-        parts = [f"Running yt-dlp {st['yt_dlp']}",
+        parts = [f"Included: yt-dlp {st['yt_dlp']}",
                  f"ffmpeg: {_short(st['ffmpeg'])}" if st["ffmpeg"] else "ffmpeg missing — merging & audio conversion unavailable",
                  f"JavaScript runtime: {st['js']}" if st["js"] else "No JavaScript runtime (install deno for best results)"]
         self.engine_label.setText("   ·   ".join(parts))
@@ -957,7 +993,7 @@ class MainWindow(QMainWindow):
         self.thumbs = ThumbLoader()
         self.proxy = StreamProxy()
         self.manager = DownloadManager(settings)
-        self.updates = UpdateService(settings)
+        self.updater = UpdateChecker(settings, self)
         self.library = Library(settings)
         _forget_old_sign_in()
         self.setWindowTitle(APP_NAME)
@@ -1028,14 +1064,14 @@ class MainWindow(QMainWindow):
         self.b_theme.setCursor(Qt.CursorShape.PointingHandCursor)
         self.b_theme.setToolTip("Toggle dark / light  (⌘⇧L)" if IS_MAC else "Toggle dark / light  (Ctrl+Shift+L)")
         self.b_theme.clicked.connect(self.toggle_theme)
-        self.b_restart = QPushButton("   Apply updates")
-        self.b_restart.setObjectName("Nav")
-        self.b_restart.setIconSize(QSize(18, 18))
-        self.b_restart.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.b_restart.setToolTip("New component versions are ready. Click to restart Monotone and use them.")
-        self.b_restart.clicked.connect(self.restart)
-        self.b_restart.hide()
-        sl.addWidget(self.b_restart)
+        self.b_update = QPushButton("   Update ready")
+        self.b_update.setObjectName("Nav")
+        self.b_update.setIconSize(QSize(18, 18))
+        self.b_update.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.b_update.setToolTip("A new version of Monotone is out. Click to see what's new and install it.")
+        self.b_update.clicked.connect(lambda: self.updater.latest and self.show_update(self.updater.latest))
+        self.b_update.hide()
+        sl.addWidget(self.b_update)
         sl.addWidget(self.b_theme)
         div = QFrame()
         div.setObjectName("Divider")
@@ -1045,7 +1081,7 @@ class MainWindow(QMainWindow):
         self.credit = _label(f"v{APP_VERSION}  ·  Developed by {APP_AUTHOR}", "Faint", theme.base_font(10))
         self.credit.setContentsMargins(12, 0, 0, 0)
         self.credit.setToolTip(f"{APP_NAME} {APP_VERSION}, developed by {APP_AUTHOR}. "
-                               "Components update automatically; see Settings → About.")
+                               "Updates come from Monotone's GitHub page; see Settings → Updates.")
         sl.addWidget(self.credit)
         QShortcut(QKeySequence("Ctrl+Shift+L"), self, activated=self.toggle_theme)
         for i in range(4):
@@ -1061,8 +1097,8 @@ class MainWindow(QMainWindow):
         self.library.video_changed.connect(lambda _v: self.watch._update_save_button())
         self.apply_theme(animate=False)
 
-        self.updates.restart_needed.connect(self.b_restart.setVisible)
-        self.updates.finished.connect(self._updates_finished)
+        self.updater.found.connect(self.show_update)
+        self.updater.checked.connect(lambda _t, avail: self.b_update.setVisible(avail))
 
     # -------------------------------------------------------------- theme
     def toggle_theme(self):
@@ -1098,7 +1134,7 @@ class MainWindow(QMainWindow):
             b.setIcon(theme.icon(b.property("icon_name"), c["text"], 18))
         dark = self.settings.theme == "dark"
         self.b_theme.setIcon(theme.icon("sun" if dark else "moon", c["text"], 18))
-        self.b_restart.setIcon(theme.icon("retry", c["text"], 18))
+        self.b_update.setIcon(theme.icon("download", c["text"], 18))
         self.b_theme.setText("   Light mode" if dark else "   Dark mode")
         self.watch.apply_theme(c)
         self.library_page.apply_theme(c)
@@ -1243,68 +1279,35 @@ class MainWindow(QMainWindow):
             self.watch.select_all.setChecked(False)
 
     # -------------------------------------------------------------- updates
-    def after_start(self, boot):
-        """Called once the window is up: confirm this set of components works,
-        then check for updates in the background."""
-        def healthy():
-            try:
-                engine.engine_status()      # yt-dlp imported & tools resolved
-            except Exception:
-                return False
-            updater.mark_good()
-            return True
-
-        def started():
-            if healthy():
-                self.b_restart.setVisible(updater.restart_pending())
-                QTimer.singleShot(1500, lambda: self.updates.check(manual=False))
-        QTimer.singleShot(1000, started)
+    def after_start(self, _boot=None):
+        """Called once the window is up."""
+        _remove_old_component_updates()
         run_async(self.library.relink_offline, on_done=lambda _r: self.library.changed.emit())
         if self.settings.last_seen_version != APP_VERSION:
             first = not self.settings.last_seen_version
             QTimer.singleShot(700, lambda: self._whats_new(first))
-        # Quitting normally also proves this set of components works.
-        QApplication.instance().aboutToQuit.connect(healthy)
-        if boot.get("rolled_back"):
-            QTimer.singleShot(800, lambda: self.toast(
-                "A recent update didn't start correctly, so Monotone went back to the last working versions.", 8000))
+        QTimer.singleShot(3000, lambda: self.updater.check(manual=False))
 
     def _whats_new(self, first):
         self.settings.set("last_seen_version", APP_VERSION)
         WhatsNewDialog(self, first_run=first).exec()
 
-    def _updates_finished(self, summary, manual):
-        staged = summary.get("staged") or []
-        if staged:
-            names = ", ".join(f"{updater.BY_DIST[d].label} {v}" for d, v in staged)
-            self.toast(f"Updated {names}. Restart Monotone to use the new versions.", 8000)
-        elif summary.get("available") and not self.settings.auto_update_engine:
-            n = len(summary["available"])
-            self.toast(f"{n} update{'s' if n != 1 else ''} available. Settings → Components → Update all.", 7000)
-        elif manual and summary.get("failed"):
-            self.toast("Some components couldn't be updated. See Settings → Components.", 6000)
-        elif manual and summary.get("errors"):
-            self.toast("Couldn't reach the update server. Check your connection.", 5000)
-        elif manual and not summary.get("busy"):
-            self.toast("Everything is up to date." if not summary.get("available") else
-                       "Updates found. Press Update all to install them.")
-        self.settings_page.refresh_engine()
+    def show_update(self, rel):
+        if getattr(self, "_update_open", False) or QApplication.activeModalWidget():
+            # don't stack on top of another window; the sidebar button stays visible
+            self.b_update.show()
+            return
+        self._update_open = True
+        try:
+            UpdateDialog(self, rel).exec()
+        finally:
+            self._update_open = False
 
-    def restart(self):
-        if self.manager.active_count():
-            box = QMessageBox(self)
-            box.setWindowTitle("Restart Monotone?")
-            box.setText("Downloads are still in progress.")
-            box.setInformativeText("Restarting will cancel them.")
-            box.setStandardButtons(QMessageBox.StandardButton.Cancel | QMessageBox.StandardButton.Ok)
-            box.button(QMessageBox.StandardButton.Ok).setText("Restart")
-            if box.exec() != QMessageBox.StandardButton.Ok:
-                return
-            self.manager.cancel_all()
-        spawn_new_instance()
+    def quit_for_update(self):
+        """The installer is starting: close without asking about running downloads."""
+        self.manager.cancel_all()
         self._restarting = True
         self.close()
-        QApplication.quit()
 
     # -------------------------------------------------------------- drag & drop
     def dragEnterEvent(self, e):

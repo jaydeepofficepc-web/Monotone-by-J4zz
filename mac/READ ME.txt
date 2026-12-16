@@ -1,0 +1,25 @@
+MONOTONE {VERSION} for Mac
+Developed by J4zz
+==========================================
+For Macs with an Apple chip (M1, M2, M3, M4…).
+
+INSTALL
+  1. Double-click "Install Monotone.command".
+  2. If macOS says it can't be opened: open System Settings > Privacy & Security,
+     scroll down and click "Open Anyway" next to "Install Monotone.command",
+     then double-click it again. (Monotone isn't registered with Apple, so
+     macOS asks once.)
+  3. It copies Monotone into Applications, unblocks it, and opens it.
+
+OR INSTALL BY HAND
+  Drag Monotone.app into Applications. The first time, open it from
+  System Settings > Privacy & Security > "Open Anyway".
+
+UPDATES
+  When a new version is released, Monotone shows "Update ready" with what's new.
+  Click "Download & install" and it updates itself. Everything it needs
+  (yt-dlp, ffmpeg, deno) comes with each version, so there's nothing else to install.
+
+YOUR DATA
+  Library, folders and settings: ~/Library/Application Support/Monotone
+  Offline copies of saved videos: ~/Movies/Monotone Library

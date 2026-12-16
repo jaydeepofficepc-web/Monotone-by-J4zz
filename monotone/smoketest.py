@@ -34,7 +34,7 @@ def run(out_dir: str, youtube: str | None) -> int:
         log(("PASS " if cond else ("FAIL " if required else "WARN ")) + msg)
 
     from PySide6.QtCore import QTimer
-    from PySide6.QtWidgets import QApplication
+    from PySide6.QtWidgets import QApplication, QScrollArea
 
     from . import APP_VERSION, engine
     from .paths import no_window
@@ -65,6 +65,15 @@ def run(out_dir: str, youtube: str | None) -> int:
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{srv.server_address[1]}"
     os.environ["NO_PROXY"] = "127.0.0.1,localhost"
+    # a fake "latest release" for the update check, served like GitHub's API
+    import json
+    from . import appupdate
+    asset = appupdate.ASSET_WINDOWS if sys.platform == "win32" else appupdate.ASSET_MAC
+    (media / "latest.json").write_text(json.dumps({
+        "tag_name": "v99.0.0", "html_url": base + "/release", "published_at": "2026-12-31T00:00:00Z",
+        "body": "## Big update\n\n- First **new** thing\n- Second new thing",
+        "assets": [{"name": asset, "browser_download_url": base + "/thumb.jpg"}]}))
+    os.environ["MONOTONE_UPDATE_API"] = base + "/latest.json"
 
     from .app import MainWindow
     from .downloads import DONE
@@ -142,9 +151,44 @@ def run(out_dir: str, youtube: str | None) -> int:
                 for t in tasks:
                     ok = t.status == DONE and t.filepath and os.path.exists(t.filepath)
                     check(ok, f"download '{t.title}': {t.status} {os.path.basename(t.filepath or '')} {t.error or ''}".rstrip())
-                QTimer.singleShot(100, step_youtube)
+                QTimer.singleShot(100, step_update)
                 return
             QTimer.singleShot(250, wait)
+        wait()
+
+    def step_update():
+        from . import update_ui
+        seen = []
+        orig = update_ui.UpdateDialog.exec
+
+        def fake_exec(dlg):
+            seen.append(dlg)
+            dlg.show()
+            QTimer.singleShot(400, lambda: (dlg.grab().save(str(out / "07-update-available.png")), dlg.reject()))
+            return 0
+        update_ui.UpdateDialog.exec = fake_exec
+        w.updater.check(manual=True)
+        started = time.time()
+
+        def wait():
+            if not seen and time.time() - started < 20:
+                return QTimer.singleShot(200, wait)
+            update_ui.UpdateDialog.exec = orig
+            check(seen and seen[0].rel.version == "99.0.0", "update check finds the new version (99.0.0)")
+            check(seen and "First new thing" in seen[0].findChild(update_ui.QTextBrowser).toPlainText(),
+                  "update window shows the changelog")
+            check(w.b_update.isVisible(), "sidebar shows \"Update ready\"")
+            name, url = asset, (seen[0].rel.assets.get(asset) if seen else None)
+            try:
+                path = appupdate.download(url, name)
+                ok = path.stat().st_size == thumb.stat().st_size
+            except Exception as e:  # noqa: BLE001
+                ok, path = False, e
+            check(ok, f"update file downloads ({name})")
+            w.go_page(3)
+            sp = w.settings_page
+            sp.findChild(QScrollArea).verticalScrollBar().setValue(sp.b_check.mapTo(sp.findChild(QScrollArea).widget(), sp.b_check.rect().topLeft()).y() - 200)
+            QTimer.singleShot(400, lambda: (shot("09-settings-updates"), QTimer.singleShot(300, step_youtube)))
         wait()
 
     def step_youtube():
@@ -160,7 +204,7 @@ def run(out_dir: str, youtube: str | None) -> int:
                 ok = t.status == DONE and t.filepath and os.path.exists(t.filepath)
                 check(ok, f"real YouTube download: {t.status} {os.path.basename(t.filepath or '')} {t.error or ''}".rstrip(),
                       required=False)
-                shot("07-youtube")
+                shot("08-youtube")
                 return finish()
             QTimer.singleShot(500, wait)
         wait()

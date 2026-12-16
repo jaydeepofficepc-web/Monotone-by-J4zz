@@ -1,7 +1,7 @@
 <p align="center"><img src="docs/logo.png" width="160" alt="Monotone logo"></p>
 
 <h1 align="center">Monotone</h1>
-<p align="center"><b>Developed by J4zz</b> · Version 1.2.0</p>
+<p align="center"><b>Developed by J4zz</b> · Version 1.3.0</p>
 
 A minimal, black & white app for **macOS and Windows** for watching, saving and downloading YouTube videos, built with Python, Qt (PySide6) and **yt-dlp**.
 
@@ -18,6 +18,8 @@ The logo is one circle, half white and half black, with a play button that flips
 | ![](docs/watch-light.png) | ![](docs/downloads.png) | ![](docs/download-dialog.png) |
 
 ## What's new
+
+**1.3.0:** Updates now come from this repository's releases: the app shows **Update ready** with the new version and its changelog and installs it in one click. Each version ships with tested components (no more background component updates). New Windows installer with administrator install, PATH and clean uninstall. Windows and Mac downloads are one folder each.
 
 **1.2.0:** Monotone now runs on **Windows** too, with an installer and a portable zip. Both the Windows and Mac versions are built and tested automatically on every update.
 
@@ -56,37 +58,27 @@ The logo is one circle, half white and half black, with a play button that flips
 - **Keep offline copy** stores the video as a normal MP4 in `~/Movies/Monotone Library` (Windows: `Videos\Monotone Library`) (you can change the folder and quality in Settings → Library). Offline videos show an *Offline* mark and play without internet. If the file goes missing, Monotone streams the video instead.
 - Where it's stored: folders and saved videos live in a small database at `~/Library/Application Support/Monotone/library.db`, with thumbnails cached next to it, so the Library loads instantly and works offline.
 
-## Automatic updates for every component
+## Updates
 
-Settings → **Components** lists everything Monotone needs, with installed version, latest version and status:
+Monotone gets its updates from this repository's **Releases**. When a new version is published, the app shows **Update ready** in the sidebar and a window with the new version number and its changelog:
 
-![Components](docs/components.png)
+![Update available](docs/update-available.png)
 
-| Component | What it's for | How it updates |
-|---|---|---|
-| yt-dlp, yt-dlp-ejs | Download engine + YouTube challenge solver | automatic |
-| requests, urllib3, certifi, charset-normalizer, idna, websockets, mutagen, brotli, pycryptodomex, packaging | Everything yt-dlp and the updater depend on | automatic |
-| Deno | JavaScript runtime YouTube requires | automatic |
-| ffmpeg | Merging video + audio, audio conversion | automatic (Homebrew's copy is preferred if you have one) |
-| Qt (PySide6) | The interface itself | automatic when run from source; in the built app it comes with the app, so re-run the build script to update it |
+- **Download & install** fetches the new version and installs it: on Windows the installer runs and Monotone reopens; on Mac the app replaces itself and reopens. The Library, folders and settings stay.
+- **Later** reminds you next time; **Skip this version** stays quiet until the version after it.
+- It checks when Monotone opens and every 6 hours. Turn that off, or check by hand, in **Settings → Updates**.
 
-**Automatic:** it checks at launch and then every 6 hours (you can change this to every hour, every day, or launch only). New versions install in the background, and a **"Apply updates"** button appears in the sidebar. Click it to restart into the new versions. If you untick *Install updates automatically*, you'll just be told when updates are available.
+Every version ships with exactly the components listed in [`requirements.txt`](requirements.txt) (yt-dlp, ffmpeg, deno, Qt…), all tested together before the release goes out. Nothing updates behind your back: if YouTube changes and a newer yt-dlp fixes it, it arrives as a new Monotone version.
 
-**Manual:** **Check for updates** shows what's new without installing, **Update all** installs it, **Restart to apply** switches over. From Terminal: `Monotone --check-updates` (add `--dry-run` to only look).
+> The update check reads the repository's public release information. While the repository is private, it shows "No update information is published yet" and the app works normally otherwise.
 
-**Safety:**
-1. Updates come from PyPI and must match its SHA-256 checksum.
-2. It picks the newest version that has a build for *your* computer and Python.
-3. Versions are resolved against each package's own requirements. For example, yt-dlp pins yt-dlp-ejs, so they're never mismatched.
-4. New packages are test-started in a separate process before they're accepted. New tools must run successfully first.
-5. **Boot guard:** if a launch with new components fails to start, the next launch automatically goes back to the last working set. It also skips that version and takes the next-newest one instead.
-6. **Use bundled versions** puts everything back to what shipped with the app.
+How to publish a new version: see **[RELEASING.md](RELEASING.md)**.
 
 ## Built to keep working
 
 | Protection | What it does |
 |---|---|
-| **Self-updating components** | See above |
+| **Tested releases** | Every version is built and tested on Windows and Mac before it's published. |
 | **Client fallbacks** | If YouTube refuses a request, it automatically retries with other YouTube clients (tv, safari, mweb, android_vr, …). |
 | **Format fallbacks** | If an exact quality disappears, it falls back to the closest lower quality instead of failing. |
 | **Retries with back-off** | 15 network retries per file and fragment, and it resumes interrupted downloads. |
@@ -97,12 +89,14 @@ No tool can promise zero errors: private, members-only or removed videos can't b
 
 ## Get Monotone
 
-Pick your computer. Each folder has its own step-by-step guide:
+Go to **[Releases](https://github.com/jaydeepofficepc-web/Monotone-by-J4zz/releases/latest)** and download the file for your computer. Each is **one folder with everything inside**: unzip it and double-click the installer.
 
-| | Folder | What's inside |
+| | Download | Then |
 |---|---|---|
-| 🪟 **Windows** | [`windows/`](windows/) | How to download and install the ready-made app, plus the Windows build scripts and installer |
-| 🍎 **Mac** | [`mac/`](mac/) | How to download and install the ready-made app, plus the Mac build script |
+| 🪟 **Windows** 10 / 11 | `Monotone-Windows.zip` | Double-click **Install Monotone.exe** (asks for administrator permission) |
+| 🍎 **Mac** (Apple chip) | `Monotone-Mac.zip` | Double-click **Install Monotone.command** |
+
+Step-by-step guides, including how to build it yourself: [`windows/`](windows/) and [`mac/`](mac/).
 
 The app code itself, in [`monotone/`](monotone/), is shared by both, so Windows and Mac always get the same features. Every change is built and tested automatically on real Windows and Mac machines (**Actions → Build**).
 
@@ -128,13 +122,13 @@ On Windows, use Ctrl wherever the Mac uses ⌘.
 ## Troubleshooting
 
 - **"Confirm you're not a bot" / age-restricted:** these videos need a YouTube account, which Monotone doesn't use. Most other videos play and download normally; if a "not a bot" message keeps appearing, wait a while or switch networks.
-- **Something stopped working after a YouTube change:** Settings → Components → *Check for updates* → *Update all* → *Restart to apply*.
-- **Health check:** `dist/Monotone.app/Contents/MacOS/Monotone --selftest` (Mac) or `Monotone.exe --selftest --selftest-out check.txt` (Windows) prints the yt-dlp version, ffmpeg and the JavaScript runtime it found.
-- Settings, the Library database and downloaded component updates live in `~/Library/Application Support/Monotone/` on Mac and `%APPDATA%\Monotone\` on Windows. Offline copies are in `Movies/Monotone Library` (Mac) or `Videos\Monotone Library` (Windows).
+- **Something stopped working after a YouTube change:** Settings → Updates → *Check for updates*. Fixes arrive as new versions.
+- **Health check:** `/Applications/Monotone.app/Contents/MacOS/Monotone --selftest` (Mac) or `Monotone.exe --selftest --selftest-out check.txt` (Windows) prints the yt-dlp version, ffmpeg and the JavaScript runtime it found.
+- Settings and the Library database live in `~/Library/Application Support/Monotone/` on Mac and `%APPDATA%\Monotone\` on Windows. Offline copies are in `Movies/Monotone Library` (Mac) or `Videos\Monotone Library` (Windows).
 
 ## Versions and updates
 
-The version is shown at the bottom of the sidebar and in **Settings → About**, with a **What's new** list. After an update, Monotone shows what changed the first time it opens. Its download engine and components update themselves automatically (see above). A new version of the app itself, like 1.2.0, is installed by downloading the new installer / dmg, or re-running the build script in `mac/` or `windows/` with the new files.
+The version is shown at the bottom of the sidebar and in **Settings → About**, with a **What's new** list. After an update, Monotone shows what changed the first time it opens. See [Updates](#updates) above.
 
 ## Project layout
 
@@ -150,14 +144,17 @@ monotone/
   downloads.py         concurrent queue, progress, cancel, retries, cleanup
   engine.py            yt-dlp integration, format catalogue, fallbacks
   dialogs.py           quality picker (Video / Audio / Thumbnail), batch picker
-  updater.py           component updates: resolve, verify, stage, boot guard
-  update_service.py    update scheduling + Settings → Components panel
+  appupdate.py         update check against this repo's GitHub releases, download, install
+  update_ui.py         "Update ready" window + background checks
+  smoketest.py         end-to-end test the build runs on Windows and Mac
   theme.py             monochrome design system + vector icons
   widgets.py           list delegate, thumbnails, toasts, async jobs
 mac/                   everything Mac-only: build_mac.sh (Monotone.app + .dmg), icon, run from source
 windows/               everything Windows-only: build_windows.bat/.ps1 (Monotone.exe, zip),
                        Monotone.iss (installer), icon + file info, run from source
-.github/workflows/     builds and tests both platforms on every push
+.github/workflows/     builds and tests both platforms on every push; publishes a release for a new version
+requirements.txt       the exact component versions every release ships with
+RELEASING.md           how to publish a new version
 ```
 
 Please only download content you have the right to download, and respect YouTube's Terms of Service and creators' rights.
