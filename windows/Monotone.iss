@@ -1,4 +1,5 @@
-; Inno Setup script for Monotone (Windows). Built by build_windows.ps1.
+; Inno Setup script for Monotone (Windows). Built by windows\build_windows.ps1.
+; Paths are relative to this folder (windows\).
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
@@ -15,7 +16,7 @@ DefaultDirName={localappdata}\Programs\Monotone
 DefaultGroupName=Monotone
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
-OutputDir=..\dist
+OutputDir=dist
 OutputBaseFilename=Monotone-Setup-{#AppVersion}
 SetupIconFile=..\build\Monotone.ico
 UninstallDisplayIcon={app}\Monotone.exe
@@ -31,7 +32,7 @@ CloseApplications=yes
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Shortcuts:"
 
 [Files]
-Source: "..\dist\Monotone\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "dist\Monotone\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [InstallDelete]
 ; drop files left by an older version so stale libraries are never loaded

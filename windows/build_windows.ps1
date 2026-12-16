@@ -1,10 +1,11 @@
-# Builds Monotone for Windows in .\dist
-#   dist\Monotone\Monotone.exe           the app (portable folder)
-#   dist\Monotone-<ver>-Windows.zip      portable zip
-#   dist\Monotone-Setup-<ver>.exe        installer (if Inno Setup is installed)
-# Usage:  double-click build_windows.bat   (or: powershell -ExecutionPolicy Bypass -File build_windows.ps1)
+# Builds Monotone for Windows in windows\dist
+#   windows\dist\Monotone\Monotone.exe           the app (portable folder)
+#   windows\dist\Monotone-<ver>-Windows.zip      portable zip
+#   windows\dist\Monotone-Setup-<ver>.exe        installer (if Inno Setup is installed)
+# Usage:  double-click windows\build_windows.bat   (or: powershell -ExecutionPolicy Bypass -File windows\build_windows.ps1)
 $ErrorActionPreference = "Stop"
-Set-Location $PSScriptRoot
+$root = Split-Path $PSScriptRoot -Parent   # repository root: the app code is shared with Mac
+Set-Location $root
 
 function Run($exe, [string[]]$argv) {
     & $exe @argv
@@ -20,14 +21,14 @@ if ($LASTEXITCODE -ne 0) { throw "Python 3.10+ is required. Install it from http
 
 Write-Host "==> Creating build environment"
 Run $py @("-m", "venv", ".venv")
-$vpy = Join-Path $PSScriptRoot ".venv\Scripts\python.exe"
+$vpy = Join-Path $root ".venv\Scripts\python.exe"
 Run $vpy @("-m", "pip", "install", "-q", "--upgrade", "pip", "wheel")
 Run $vpy @("-m", "pip", "install", "-q", "-r", "requirements.txt", "pyinstaller")
 
 Write-Host "==> Rendering icon and version info"
 $env:QT_QPA_PLATFORM = "offscreen"
-Run $vpy @("tools\make_ico.py")
-Run $vpy @("tools\make_version_file.py")
+Run $vpy @("windows\make_ico.py")
+Run $vpy @("windows\make_version_file.py")
 Remove-Item Env:QT_QPA_PLATFORM
 
 New-Item -ItemType Directory -Force -Path build\bin | Out-Null
@@ -38,6 +39,7 @@ Copy-Item $ffmpeg build\bin\ffmpeg.exe -Force
 
 Write-Host "==> Building Monotone.exe"
 Run $vpy @("-m", "PyInstaller", "--noconfirm", "--clean", "--windowed",
+    "--distpath", "windows\dist", "--workpath", "build\pyinstaller-win",
     "--name", "Monotone",
     "--icon", "build\Monotone.ico",
     "--version-file", "build\version_info.txt",
@@ -64,9 +66,9 @@ Run $vpy @("-m", "PyInstaller", "--noconfirm", "--clean", "--windowed",
 $version = & $vpy -c "import monotone; print(monotone.APP_VERSION)"
 
 Write-Host "==> Packaging portable zip"
-$zip = "dist\Monotone-$version-Windows.zip"
+$zip = "windows\dist\Monotone-$version-Windows.zip"
 if (Test-Path $zip) { Remove-Item $zip }
-Compress-Archive -Path dist\Monotone -DestinationPath $zip
+Compress-Archive -Path windows\dist\Monotone -DestinationPath $zip
 
 $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
 if (-not $iscc) {
@@ -76,13 +78,13 @@ if (-not $iscc) {
 }
 if ($iscc) {
     Write-Host "==> Building installer"
-    Run $iscc @("/Q", "/DAppVersion=$version", "installer\Monotone.iss")
+    Run $iscc @("/Q", "/DAppVersion=$version", "windows\Monotone.iss")
 } else {
     Write-Host "(Inno Setup not found - skipping the installer. Get it from https://jrsoftware.org/isinfo.php)"
 }
 
 Write-Host ""
 Write-Host "Done:"
-Write-Host "  dist\Monotone\Monotone.exe"
+Write-Host "  windows\dist\Monotone\Monotone.exe"
 Write-Host "  $zip"
-if ($iscc) { Write-Host "  dist\Monotone-Setup-$version.exe" }
+if ($iscc) { Write-Host "  windows\dist\Monotone-Setup-$version.exe" }

@@ -95,52 +95,16 @@ Settings → **Components** lists everything Monotone needs, with installed vers
 
 No tool can promise zero errors: private, members-only or removed videos can't be downloaded by anyone. Monotone retries everything that *can* be fixed by retrying.
 
-## Download (ready-made)
+## Get Monotone
 
-Every change is built and tested automatically on real Windows and macOS machines. Download from the repository's **Releases** page, or from the latest run under **Actions → Build → Artifacts**:
+Pick your computer. Each folder has its own step-by-step guide:
 
-- **Windows:** `Monotone-Setup-<version>.exe` (installer) or `Monotone-<version>-Windows.zip` (portable, unzip and run `Monotone.exe`).
-- **macOS:** `Monotone-<version>-macOS.dmg`.
+| | Folder | What's inside |
+|---|---|---|
+| 🪟 **Windows** | [`windows/`](windows/) | How to download and install the ready-made app, plus the Windows build scripts and installer |
+| 🍎 **Mac** | [`mac/`](mac/) | How to download and install the ready-made app, plus the Mac build script |
 
-> **Windows SmartScreen** may say "Windows protected your PC" because the app isn't signed with a paid certificate. Click **More info → Run anyway** (only needed once).
-
-## Install on Windows (build it yourself)
-
-1. Install **Python 3.10+** from python.org, and tick **"Add python.exe to PATH"** in the installer.
-2. Optional, for the installer: install **Inno Setup 6** (jrsoftware.org). Without it you still get the app folder and portable zip.
-3. Double-click **`build_windows.bat`**. The first build takes a few minutes.
-
-This creates:
-- `dist\Monotone\Monotone.exe`, the app itself
-- `dist\Monotone-<version>-Windows.zip`, a portable copy
-- `dist\Monotone-Setup-<version>.exe`, the installer (if Inno Setup is installed): installs for your user only (no admin needed), adds Start menu and optional desktop shortcuts, and appears in **Settings → Apps** for uninstalling.
-
-To run from source instead, double-click **`run_from_source.bat`**.
-
-## Install on your Mac
-
-You need **Python 3.10+** (`brew install python` if you don't have it).
-
-### Option A: build the standalone app (recommended)
-
-```bash
-cd Monotone
-./build_mac.sh
-```
-
-This creates `dist/Monotone.app` and `dist/Monotone.dmg`. Drag **Monotone.app** into **Applications**. The app is fully self-contained, so Python isn't needed to run it afterwards. The first build takes a few minutes.
-
-> If macOS says the app "can't be opened", right-click it → **Open** → **Open** (only needed once, because the app is self-signed).
-
-### Option B: run from source
-
-Double-click `run_from_source.command`, or:
-
-```bash
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-python run.py
-```
+The app code itself, in [`monotone/`](monotone/), is shared by both, so Windows and Mac always get the same features. Every change is built and tested automatically on real Windows and Mac machines (**Actions → Build**).
 
 ## Keyboard shortcuts
 
@@ -170,7 +134,7 @@ On Windows, use Ctrl wherever the Mac uses ⌘.
 
 ## Versions and updates
 
-The version is shown at the bottom of the sidebar and in **Settings → About**, with a **What's new** list. After an update, Monotone shows what changed the first time it opens. Its download engine and components update themselves automatically (see above). A new version of the app itself, like 1.2.0, is installed by downloading the new installer / dmg, or re-running the build script with the new files.
+The version is shown at the bottom of the sidebar and in **Settings → About**, with a **What's new** list. After an update, Monotone shows what changed the first time it opens. Its download engine and components update themselves automatically (see above). A new version of the app itself, like 1.2.0, is installed by downloading the new installer / dmg, or re-running the build script in `mac/` or `windows/` with the new files.
 
 ## Project layout
 
@@ -190,8 +154,9 @@ monotone/
   update_service.py    update scheduling + Settings → Components panel
   theme.py             monochrome design system + vector icons
   widgets.py           list delegate, thumbnails, toasts, async jobs
-build_mac.sh           builds Monotone.app + .dmg with PyInstaller
-build_windows.bat/ps1  builds Monotone.exe, portable zip + installer (installer/Monotone.iss)
+mac/                   everything Mac-only: build_mac.sh (Monotone.app + .dmg), icon, run from source
+windows/               everything Windows-only: build_windows.bat/.ps1 (Monotone.exe, zip),
+                       Monotone.iss (installer), icon + file info, run from source
 .github/workflows/     builds and tests both platforms on every push
 ```
 

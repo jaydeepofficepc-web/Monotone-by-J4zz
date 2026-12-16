@@ -1,8 +1,8 @@
 #!/bin/bash
-# Builds a standalone Monotone.app (and Monotone.dmg) in ./dist
-# Usage:  ./build_mac.sh
+# Builds a standalone Monotone.app (and Monotone.dmg) in mac/dist
+# Usage:  ./mac/build_mac.sh   (from anywhere)
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."      # repository root: the app code is shared with Windows
 
 PY="${PYTHON:-python3}"
 if ! "$PY" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)'; then
@@ -16,7 +16,7 @@ python -m pip install -q --upgrade pip wheel
 python -m pip install -q -r requirements.txt pyinstaller
 
 echo "==> Rendering icon"
-python tools/make_icns.py
+python mac/make_icns.py
 
 DENO_BIN="$(python -c 'import deno; print(deno.find_deno_bin())')"
 FFMPEG_BIN="$(python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())')"
@@ -27,6 +27,7 @@ chmod +x build/bin/deno build/bin/ffmpeg
 
 echo "==> Building Monotone.app"
 pyinstaller --noconfirm --clean --windowed \
+  --distpath mac/dist --workpath build/pyinstaller-mac \
   --name Monotone \
   --icon build/Monotone.icns \
   --osx-bundle-identifier app.monotone.player \
@@ -51,7 +52,7 @@ pyinstaller --noconfirm --clean --windowed \
   run.py
 
 # Retina + dark-mode friendly Info.plist keys
-PLIST="dist/Monotone.app/Contents/Info.plist"
+PLIST="mac/dist/Monotone.app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Add :NSHighResolutionCapable bool true" "$PLIST" 2>/dev/null || true
 /usr/libexec/PlistBuddy -c "Add :LSApplicationCategoryType string public.app-category.video" "$PLIST" 2>/dev/null || true
 VERSION="$(python -c 'import monotone; print(monotone.APP_VERSION)')"
@@ -61,13 +62,13 @@ AUTHOR="$(python -c 'import monotone; print(monotone.APP_AUTHOR)')"
 /usr/libexec/PlistBuddy -c "Add :NSHumanReadableCopyright string Developed by $AUTHOR" "$PLIST" 2>/dev/null \
   || /usr/libexec/PlistBuddy -c "Set :NSHumanReadableCopyright Developed by $AUTHOR" "$PLIST" 2>/dev/null || true
 /usr/libexec/PlistBuddy -c "Add :CFBundleGetInfoString string Monotone $VERSION, developed by $AUTHOR" "$PLIST" 2>/dev/null || true
-codesign --force --deep --sign - "dist/Monotone.app" >/dev/null 2>&1 || true
+codesign --force --deep --sign - "mac/dist/Monotone.app" >/dev/null 2>&1 || true
 
 echo "==> Packaging Monotone.dmg"
-rm -f dist/Monotone.dmg
-hdiutil create -volname Monotone -srcfolder dist/Monotone.app -ov -format UDZO dist/Monotone.dmg >/dev/null
+rm -f mac/dist/Monotone.dmg
+hdiutil create -volname Monotone -srcfolder mac/dist/Monotone.app -ov -format UDZO mac/dist/Monotone.dmg >/dev/null
 
 echo
 echo "Done:"
-echo "  dist/Monotone.app   ← drag into /Applications"
-echo "  dist/Monotone.dmg"
+echo "  mac/dist/Monotone.app   ← drag into /Applications"
+echo "  mac/dist/Monotone.dmg"
